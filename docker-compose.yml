@@ -1,0 +1,17 @@
+services:
+  stow:
+    build: .
+    container_name: stow
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - DATA_DIR=/data
+      - SEED_DEMO_DATA=${SEED_DEMO_DATA:-true}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
+    volumes:
+      - stow_data:/data
+
+volumes:
+  stow_data:

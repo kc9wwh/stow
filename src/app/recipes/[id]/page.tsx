@@ -1,0 +1,412 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  CalendarPlus,
+  Check,
+  Clock,
+  Star,
+  Tag,
+  ThumbsUp,
+} from "lucide-react";
+import { formatCents, getMondayIso } from "@/lib/format";
+import type { MealPlanPricingResult } from "@/lib/pricing/types";
+import { useApp } from "@/components/providers/AppProvider";
+import { QuickAddStoreItemModal } from "@/components/stores/QuickAddStoreItemModal";
+
+interface RatingBreakdown {
+  id: string;
+  userId: string;
+  userName: string;
+  avatarEmoji: string;
+  stars: number;
+  wouldMakeAgain: boolean;
+  notes: string | null;
+}
+
+interface RecipeDetailResponse {
+  storeId: string;
+  recipe: {
+    id: string;
+    title: string;
+    description: string;
+    servings: number;
+    prepTimeMinutes: number | null;
+    cookTimeMinutes: number | null;
+    sourceUrl: string | null;
+    instructions: string[];
+    tags: string[];
+    ingredients: Array<{
+      id: string;
+      rawText: string;
+      canonicalNameFallback: string;
+      canonicalIngredientId: string | null;
+    }>;
+    pricing: MealPlanPricingResult;
+    ratings: {
+      averageStars: number | null;
+      ratingCount: number;
+      wouldMakeAgainPct: number | null;
+      breakdown: RatingBreakdown[];
+    };
+  };
+}
+
+export default function RecipeDetailPage() {
+  const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const { activeUser, notify } = useApp();
+
+  const [data, setData] = useState<RecipeDetailResponse | null>(null);
+  const [stars, setStars] = useState(5);
+  const [wouldMakeAgain, setWouldMakeAgain] = useState(true);
+  const [notes, setNotes] = useState("");
+  const [savingRating, setSavingRating] = useState(false);
+
+  const [quickPriceTarget, setQuickPriceTarget] = useState<{
+    canonicalName: string;
+    displayName: string;
+  } | null>(null);
+
+  const loadDetail = useCallback(async () => {
+    const res = await fetch(`/api/recipes/${params.id}`, { cache: "no-store" });
+    if (res.ok) {
+      const json = (await res.json()) as RecipeDetailResponse;
+      setData(json);
+    }
+  }, [params.id]);
+
+  useEffect(() => {
+    loadDetail();
+  }, [loadDetail]);
+
+  // Sync active user's existing rating into editor whenever activeUser or data changes
+  useEffect(() => {
+    if (!data || !activeUser) return;
+    const mine = data.recipe.ratings.breakdown.find(
+      (r) => r.userId === activeUser.id
+    );
+    if (mine) {
+      setStars(mine.stars);
+      setWouldMakeAgain(mine.wouldMakeAgain);
+      setNotes(mine.notes ?? "");
+    } else {
+      setStars(5);
+      setWouldMakeAgain(true);
+      setNotes("");
+    }
+  }, [data, activeUser]);
+
+  const handleSaveRating = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeUser || !data) return;
+    setSavingRating(true);
+    try {
+      const res = await fetch(`/api/recipes/${data.recipe.id}/ratings`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: activeUser.id,
+          stars,
+          wouldMakeAgain,
+          notes: notes.trim() || null,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to save rating");
+      notify(`Saved ${activeUser.name}'s rating`);
+      await loadDetail();
+    } catch {
+      notify("Failed to save rating", "error");
+    } finally {
+      setSavingRating(false);
+    }
+  };
+
+  const handleAddToCurrentWeek = async () => {
+    if (!data) return;
+    const week = getMondayIso(0);
+    const planRes = await fetch(`/api/meal-plans?week=${week}`, { cache: "no-store" });
+    const planJson = await planRes.json();
+    const res = await fetch(`/api/meal-plans/${planJson.plan.id}/entries`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        recipeId: data.recipe.id,
+        dayOfWeek: 0,
+        mealSlot: "dinner",
+      }),
+    });
+    if (res.ok) {
+      notify(`Added "${data.recipe.title}" to this week's plan`);
+      router.push("/plan");
+    }
+  };
+
+  if (!data) {
+    return (
+      <div className="py-10 text-center text-sm text-[var(--text-secondary)]">
+        Loading recipe...
+      </div>
+    );
+  }
+
+  const { recipe } = data;
+  const { pricing, ratings } = recipe;
+
+  return (
+    <div className="space-y-4">
+      <Link
+        href="/recipes"
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+      >
+        <ArrowLeft className="h-4 w-4" /> All Recipes
+      </Link>
+
+      {/* Hero Header */}
+      <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-sm space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-extrabold">{recipe.title}</h1>
+            {recipe.description && (
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                {recipe.description}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)]">
+          <span>{recipe.servings} servings</span>
+          {(recipe.prepTimeMinutes || recipe.cookTimeMinutes) && (
+            <span className="inline-flex items-center gap-1">
+              <Clock className="h-3.5 w-3.5" />
+              Prep {recipe.prepTimeMinutes ?? 0}m · Cook {recipe.cookTimeMinutes ?? 0}m
+            </span>
+          )}
+          {ratings.averageStars !== null && (
+            <span
+              data-testid="household-rating-badge"
+              className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 font-bold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200"
+            >
+              <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
+              Household {ratings.averageStars} ({ratings.ratingCount})
+            </span>
+          )}
+        </div>
+
+        {/* Dual Price Pill */}
+        <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[var(--bg-subtle)] p-3">
+          <div>
+            <div className="text-[11px] font-medium text-[var(--text-secondary)]">
+              Est. Checkout (Missing Items)
+            </div>
+            <div className="text-lg font-extrabold text-emerald-600 tabular-nums dark:text-emerald-400">
+              {formatCents(pricing.estimatedCheckoutCents)}
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-[11px] font-medium text-[var(--text-secondary)]">
+              Per Serving (Amortized)
+            </div>
+            <div className="text-lg font-bold tabular-nums">
+              {formatCents(pricing.perServingAmortizedCents)}
+            </div>
+          </div>
+        </div>
+
+        {pricing.unpricedItems.length > 0 && (
+          <div className="rounded-xl border border-amber-500/40 bg-amber-50/70 p-3 dark:bg-amber-950/30">
+            <div className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-200">
+              <Tag className="h-3.5 w-3.5" />+ {pricing.unpricedItems.length} unpriced{" "}
+              {pricing.unpricedItems.length === 1 ? "ingredient" : "ingredients"}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {pricing.unpricedItems.map((u) => (
+                <button
+                  key={u.canonicalName}
+                  type="button"
+                  onClick={() =>
+                    setQuickPriceTarget({
+                      canonicalName: u.canonicalName,
+                      displayName: u.displayName,
+                    })
+                  }
+                  className="rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-600"
+                >
+                  + Price {u.displayName}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={handleAddToCurrentWeek}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-700"
+        >
+          <CalendarPlus className="h-4 w-4" />
+          Add to This Week&apos;s Plan
+        </button>
+      </section>
+
+      {/* Ingredients */}
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
+        <h2 className="mb-2.5 text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+          Ingredients
+        </h2>
+        <ul className="divide-y divide-[var(--border-subtle)] text-sm">
+          {recipe.ingredients.map((ing) => (
+            <li key={ing.id} className="py-2">
+              {ing.rawText}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* Instructions */}
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
+        <h2 className="mb-2.5 text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+          Instructions
+        </h2>
+        <ol className="space-y-3 text-sm">
+          {recipe.instructions.map((step, idx) => (
+            <li key={idx} className="flex gap-3">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                {idx + 1}
+              </span>
+              <span className="leading-relaxed">{step}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {/* Per-Person & Household Ratings */}
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+              Household Ratings
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)]">
+              {ratings.averageStars !== null
+                ? `Avg ${ratings.averageStars} / 5 · ${ratings.wouldMakeAgainPct}% would make again`
+                : "No household ratings yet"}
+            </p>
+          </div>
+        </div>
+
+        {/* Individual Member Breakdown */}
+        {ratings.breakdown.length > 0 && (
+          <div className="space-y-2">
+            {ratings.breakdown.map((r) => (
+              <div
+                key={r.id}
+                className="rounded-xl bg-[var(--bg-subtle)] p-3 text-sm"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 font-semibold">
+                    <span>{r.avatarEmoji}</span>
+                    <span>{r.userName}</span>
+                  </span>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="font-bold text-amber-600 dark:text-amber-400">
+                      {"★".repeat(r.stars)}
+                      {"☆".repeat(5 - r.stars)}
+                    </span>
+                    {r.wouldMakeAgain && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                        <ThumbsUp className="h-2.5 w-2.5" /> Again
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {r.notes && (
+                  <p className="mt-1 text-xs text-[var(--text-secondary)]">{r.notes}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Active Member Rating Form */}
+        {activeUser && (
+          <form
+            onSubmit={handleSaveRating}
+            className="rounded-2xl border border-emerald-500/25 bg-[var(--bg-subtle)] p-3.5 space-y-3"
+          >
+            <div className="text-xs font-bold">
+              Rate as {activeUser.avatarEmoji} {activeUser.name}
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-label={`Rate ${n} stars`}
+                    onClick={() => setStars(n)}
+                    className="p-1"
+                  >
+                    <Star
+                      className={`h-6 w-6 ${
+                        n <= stars
+                          ? "fill-amber-400 text-amber-400"
+                          : "text-slate-300 dark:text-slate-600"
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setWouldMakeAgain((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold ${
+                  wouldMakeAgain
+                    ? "bg-emerald-600 text-white"
+                    : "border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+                }`}
+              >
+                <Check className="h-3.5 w-3.5" />
+                Would Make Again
+              </button>
+            </div>
+
+            <textarea
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder={`Cooking notes or tweaks for ${activeUser.name}...`}
+              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-xs"
+            />
+
+            <button
+              type="submit"
+              disabled={savingRating}
+              data-testid="save-rating-btn"
+              className="w-full rounded-xl bg-emerald-600 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {savingRating ? "Saving..." : `Save ${activeUser.name}'s Rating`}
+            </button>
+          </form>
+        )}
+      </section>
+
+      {quickPriceTarget && (
+        <QuickAddStoreItemModal
+          open={true}
+          storeId={data.storeId}
+          initialCanonicalName={quickPriceTarget.canonicalName}
+          initialDisplayName={quickPriceTarget.displayName}
+          onClose={() => setQuickPriceTarget(null)}
+          onSaved={loadDetail}
+        />
+      )}
+    </div>
+  );
+}

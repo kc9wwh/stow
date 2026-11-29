@@ -1,0 +1,165 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import Database from "better-sqlite3";
+import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { afterEach, describe, expect, it } from "vitest";
+import { runMigrations } from "@/db/migrate";
+import * as schema from "@/db/schema";
+import { seedDatabaseIfEmpty } from "@/db/seed";
+import { exportStowBackup, importStowBackup } from "@/lib/backup/service";
+
+const tempDirs: string[] = [];
+
+function createTestDb() {
+  const sqlite = new Database(":memory:");
+  sqlite.pragma("foreign_keys = ON");
+  runMigrations(sqlite);
+  const db = drizzle(sqlite, { schema });
+  const uploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), "stow-backup-test-"));
+  tempDirs.push(uploadsDir);
+  return { sqlite, db, uploadsDir };
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe("Stow Backup & Restore", () => {
+  it("exports full state + uploads and restores cleanly into a fresh database", () => {
+    const src = createTestDb();
+    seedDatabaseIfEmpty(src.db);
+
+    // Attach an uploaded image to one recipe and customize a store item's receipt alias
+    const recipe = src.db.select().from(schema.recipes).limit(1).get()!;
+    src.db
+      .update(schema.recipes)
+      .set({ imagePath: "test-card.png" })
+      .where(eq(schema.recipes.id, recipe.id))
+      .run();
+    fs.writeFileSync(
+      path.join(src.uploadsDir, "test-card.png"),
+      Buffer.from("fake-png-bytes")
+    );
+
+    const storeItem = src.db.select().from(schema.storeItems).limit(1).get()!;
+    src.db
+      .update(schema.storeItems)
+      .set({
+        priceCents: 987,
+        receiptAliasesJson: JSON.stringify(["CUSTOM ALIAS 1"]),
+      })
+      .where(eq(schema.storeItems.id, storeItem.id))
+      .run();
+
+    const backup = exportStowBackup(src.db, {
+      includeUploads: true,
+      uploadsDir: src.uploadsDir,
+    });
+
+    expect(backup.backupVersion).toBe("1.0.0");
+    expect(backup.data.stores).toHaveLength(1);
+    expect(backup.data.recipes.length).toBeGreaterThanOrEqual(4);
+    expect(backup.uploads["test-card.png"]).toBeDefined();
+
+    // Restore into a second clean database
+    const dst = createTestDb();
+    const summary = importStowBackup(dst.db, backup, { uploadsDir: src.uploadsDir });
+
+    expect(summary.counts.stores).toBe(1);
+    expect(summary.counts.recipes).toBe(backup.data.recipes.length);
+    expect(summary.counts.uploads).toBe(1);
+
+    const restoredItem = dst.db
+      .select()
+      .from(schema.storeItems)
+      .where(eq(schema.storeItems.id, storeItem.id))
+      .get()!;
+    expect(restoredItem.priceCents).toBe(987);
+    expect(JSON.parse(restoredItem.receiptAliasesJson)).toEqual(["CUSTOM ALIAS 1"]);
+
+    const restoredImg = fs.readFileSync(path.join(src.uploadsDir, "test-card.png"));
+    expect(restoredImg.toString()).toBe("fake-png-bytes");
+  });
+
+  it("excludes gemini_api_key by default and preserves target instance API key on restore", () => {
+    const src = createTestDb();
+    seedDatabaseIfEmpty(src.db);
+    const now = new Date().toISOString();
+    src.db
+      .insert(schema.appSettings)
+      .values({ key: "gemini_api_key", value: "AIza-source-secret", updatedAt: now })
+      .run();
+
+    const safeBackup = exportStowBackup(src.db, {
+      includeApiKey: false,
+      uploadsDir: src.uploadsDir,
+    });
+    expect(safeBackup.includesApiKey).toBe(false);
+    expect(
+      safeBackup.data.appSettings.some((s) => s.key === "gemini_api_key")
+    ).toBe(false);
+
+    // Target database already has its own API key configured
+    const dst = createTestDb();
+    dst.db
+      .insert(schema.appSettings)
+      .values({ key: "gemini_api_key", value: "AIza-target-keep-me", updatedAt: now })
+      .run();
+
+    const summary = importStowBackup(dst.db, safeBackup, {
+      uploadsDir: dst.uploadsDir,
+    });
+    expect(summary.preservedExistingApiKey).toBe(true);
+
+    const keyRow = dst.db
+      .select()
+      .from(schema.appSettings)
+      .where(eq(schema.appSettings.key, "gemini_api_key"))
+      .get();
+    expect(keyRow?.value).toBe("AIza-target-keep-me");
+  });
+
+  it("includes and restores gemini_api_key when explicitly opted in", () => {
+    const src = createTestDb();
+    seedDatabaseIfEmpty(src.db);
+    const now = new Date().toISOString();
+    src.db
+      .insert(schema.appSettings)
+      .values({ key: "gemini_api_key", value: "AIza-explicit-key", updatedAt: now })
+      .run();
+
+    const fullBackup = exportStowBackup(src.db, {
+      includeApiKey: true,
+      uploadsDir: src.uploadsDir,
+    });
+    expect(fullBackup.includesApiKey).toBe(true);
+
+    const dst = createTestDb();
+    importStowBackup(dst.db, fullBackup, { uploadsDir: src.uploadsDir });
+
+    const keyRow = dst.db
+      .select()
+      .from(schema.appSettings)
+      .where(eq(schema.appSettings.key, "gemini_api_key"))
+      .get();
+    expect(keyRow?.value).toBe("AIza-explicit-key");
+  });
+
+  it("rejects malformed backup JSON without wiping existing database state", () => {
+    const dst = createTestDb();
+    seedDatabaseIfEmpty(dst.db);
+    const beforeCount = dst.db.select().from(schema.recipes).all().length;
+
+    expect(() =>
+      importStowBackup(dst.db, { backupVersion: "9.9.9", data: {} })
+    ).toThrow();
+
+    const afterCount = dst.db.select().from(schema.recipes).all().length;
+    expect(afterCount).toBe(beforeCount);
+  });
+});
