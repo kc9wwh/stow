@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { getAIProvider, getAIProviderStatus } from "@/lib/ai";
+import { getAIProvider, getAIProviderStatus, getStoreCanonicalHints } from "@/lib/ai";
 import { formatAIErrorMessage } from "@/lib/ai/types";
 
 const ParseTextSchema = z.object({
@@ -15,7 +15,12 @@ export async function POST(req: Request) {
     const ai = getAIProvider(db);
     const aiStatus = getAIProviderStatus(db);
 
-    const recipe = await ai.parseRecipeFromText(body.rawText);
+    const canonicalHints = getStoreCanonicalHints(db);
+    const recipe = await ai.parseRecipeFromText(
+      body.rawText,
+      undefined,
+      canonicalHints
+    );
     return NextResponse.json({ recipe, aiStatus });
   } catch (err) {
     console.error("[/api/ai/parse-text] failed:", err);

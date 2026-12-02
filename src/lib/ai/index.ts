@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import * as schema from "@/db/schema";
-import { appSettings } from "@/db/schema";
+import { appSettings, canonicalIngredients, storeItems } from "@/db/schema";
+import { getActiveStore } from "@/lib/stores/active";
 import { GeminiAIProvider } from "./gemini";
 import { MockAIProvider } from "./mock";
 import type { AIProvider } from "./types";
@@ -89,4 +90,21 @@ export function getAIProvider(db: BetterSQLite3Database<typeof schema>): AIProvi
   }
 
   return new GeminiAIProvider(activeKey, model);
+}
+
+export function getStoreCanonicalHints(
+  db: BetterSQLite3Database<typeof schema>
+): string[] {
+  const store = getActiveStore(db);
+  const rows = db
+    .select({ canonicalName: canonicalIngredients.canonicalName })
+    .from(storeItems)
+    .innerJoin(
+      canonicalIngredients,
+      eq(storeItems.canonicalIngredientId, canonicalIngredients.id)
+    )
+    .where(eq(storeItems.storeId, store.id))
+    .all();
+
+  return Array.from(new Set(rows.map((r) => r.canonicalName)));
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { getAIProvider, getAIProviderStatus } from "@/lib/ai";
+import { getAIProvider, getAIProviderStatus, getStoreCanonicalHints } from "@/lib/ai";
 import { scrapeRecipeFromUrl } from "@/lib/recipes/url-scraper";
 
 const ImportUrlSchema = z.object({
@@ -14,8 +14,9 @@ export async function POST(req: Request) {
     const db = getDb();
     const ai = getAIProvider(db);
     const aiStatus = getAIProviderStatus(db);
+    const canonicalHints = getStoreCanonicalHints(db);
 
-    const { recipe, method } = await scrapeRecipeFromUrl(body.url, ai);
+    const { recipe, method } = await scrapeRecipeFromUrl(body.url, ai, canonicalHints);
     return NextResponse.json({
       recipe,
       method,

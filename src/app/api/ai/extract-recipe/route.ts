@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { getAIProvider, getAIProviderStatus } from "@/lib/ai";
+import { getAIProvider, getAIProviderStatus, getStoreCanonicalHints } from "@/lib/ai";
 import { formatAIErrorMessage } from "@/lib/ai/types";
 
 const ExtractRecipeSchema = z.object({
@@ -29,7 +29,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const recipe = await ai.extractRecipeFromPhotos(body.images);
+    const canonicalHints = getStoreCanonicalHints(db);
+    const recipe = await ai.extractRecipeFromPhotos(body.images, canonicalHints);
     return NextResponse.json({ recipe, aiStatus });
   } catch (err) {
     console.error("[/api/ai/extract-recipe] failed:", err);

@@ -82,7 +82,7 @@ function parseLeadingNumber(token: string): number | null {
     const [num, den] = token.split("/").map(Number);
     return den !== 0 ? num / den : null;
   }
-  if (/^\d+(?:\.\d+)?$/.test(token)) {
+  if (/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(token)) {
     return Number(token);
   }
   return null;
@@ -101,6 +101,7 @@ export function parseIngredientLine(rawLine: string): ParsedIngredient {
   for (const [uni, ascii] of Object.entries(UNICODE_FRACTIONS)) {
     line = line.replaceAll(uni, ` ${ascii} `);
   }
+  line = line.replace(/^\/\s*(?:\d+(?:\.\d+)?\s*(?:g|kg|ml|l|oz|lb)\b\s*)?/i, "");
   line = line.replace(/\s+/g, " ").trim();
 
   // Extract prep note after first comma
@@ -158,6 +159,7 @@ export function parseIngredientLine(rawLine: string): ParsedIngredient {
   const remainder = tokens
     .slice(idx)
     .join(" ")
+    .replace(/^(?:a\s+)?(?:pinch|dash|splash|handful|squeeze|sprinkle)\s+of\s+/i, "")
     .replace(/\b(freshly|finely|roughly|thinly)\s+(chopped|diced|minced|sliced|grated)\b/gi, "")
     .replace(/\s+/g, " ")
     .trim()

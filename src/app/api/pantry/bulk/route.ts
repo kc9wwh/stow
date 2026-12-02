@@ -4,6 +4,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { canonicalIngredients, pantryItems } from "@/db/schema";
+import { buildCanonicalLookup } from "@/lib/recipes/helpers";
+import { getActiveStore } from "@/lib/stores/active";
 
 const BulkPantrySchema = z.object({
   userId: z.string().optional(),
@@ -29,21 +31,20 @@ export async function POST(req: Request) {
     const db = getDb();
     const now = new Date().toISOString();
 
+    const activeStore = getActiveStore(db);
+    const lookupCanonical = buildCanonicalLookup(db, activeStore.id);
+
     const savedCount = db.transaction((tx) => {
       let count = 0;
       for (const entry of body.items) {
         const norm = entry.canonicalName.toLowerCase().replace(/\s+/g, " ");
-        let canonical = tx
-          .select()
-          .from(canonicalIngredients)
-          .where(eq(canonicalIngredients.canonicalName, norm))
-          .get();
+        let canonicalId = lookupCanonical(entry.canonicalName) ?? lookupCanonical(entry.displayName);
 
-        if (!canonical) {
-          const cid = crypto.randomUUID();
+        if (!canonicalId) {
+          canonicalId = crypto.randomUUID();
           tx.insert(canonicalIngredients)
             .values({
-              id: cid,
+              id: canonicalId,
               canonicalName: norm,
               displayName: entry.displayName,
               category: entry.location === "spice_rack" ? "Spices" : "Pantry",
@@ -51,17 +52,12 @@ export async function POST(req: Request) {
               aliasesJson: JSON.stringify([norm]),
             })
             .run();
-          canonical = tx
-            .select()
-            .from(canonicalIngredients)
-            .where(eq(canonicalIngredients.id, cid))
-            .get()!;
         }
 
         const existingPantry = tx
           .select()
           .from(pantryItems)
-          .where(eq(pantryItems.canonicalIngredientId, canonical.id))
+          .where(eq(pantryItems.canonicalIngredientId, canonicalId))
           .get();
 
         if (existingPantry) {
@@ -78,7 +74,7 @@ export async function POST(req: Request) {
           tx.insert(pantryItems)
             .values({
               id: crypto.randomUUID(),
-              canonicalIngredientId: canonical.id,
+              canonicalIngredientId: canonicalId,
               status: entry.status,
               location: entry.location,
               updatedByUserId: body.userId ?? null,

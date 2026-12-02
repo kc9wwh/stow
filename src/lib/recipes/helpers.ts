@@ -11,29 +11,46 @@ import {
   users,
 } from "@/db/schema";
 import { calculateMealPlanPricing } from "@/lib/pricing/engine";
+import {
+  matchCanonicalIngredient,
+  type CanonicalMatchCandidate,
+} from "@/lib/recipes/canonical-matcher";
 
-function normalize(val: string): string {
-  return val.trim().toLowerCase().replace(/\s+/g, " ");
-}
-
-export function buildCanonicalLookup(db: BetterSQLite3Database<typeof schema>) {
+export function buildCanonicalLookup(
+  db: BetterSQLite3Database<typeof schema>,
+  storeId?: string
+) {
   const all = db.select().from(canonicalIngredients).all();
-  const map = new Map<string, string>();
+  const pricedCanonicalIds = new Set(
+    (storeId
+      ? db.select().from(storeItems).where(eq(storeItems.storeId, storeId)).all()
+      : db.select().from(storeItems).all()
+    ).map((s) => s.canonicalIngredientId)
+  );
 
-  for (const c of all) {
-    map.set(normalize(c.canonicalName), c.id);
-    map.set(normalize(c.displayName), c.id);
+  const candidates: CanonicalMatchCandidate[] = all.map((c) => {
+    let aliases: string[] = [];
     try {
-      const aliases = JSON.parse(c.aliasesJson) as string[];
-      for (const a of aliases) {
-        map.set(normalize(a), c.id);
+      const parsed = JSON.parse(c.aliasesJson);
+      if (Array.isArray(parsed)) {
+        aliases = parsed.filter((x): x is string => typeof x === "string");
       }
     } catch {
-      // ignore malformed
+      aliases = [];
     }
-  }
+    return {
+      id: c.id,
+      canonicalName: c.canonicalName,
+      displayName: c.displayName,
+      aliases,
+      hasStoreItem: pricedCanonicalIds.has(c.id),
+    };
+  });
 
-  return (name: string): string | null => map.get(normalize(name)) ?? null;
+  return (name: string): string | null => {
+    const matched = matchCanonicalIngredient(name, candidates);
+    return matched?.id ?? null;
+  };
 }
 
 export function getRecipeSummaryMetrics(

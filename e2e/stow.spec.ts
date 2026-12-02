@@ -159,4 +159,32 @@ test.describe.serial("Stow v0.1 End-to-End Verification", () => {
     expect(json.includesApiKey).toBe(false);
     expect(json.data.stores).toHaveLength(1);
   });
+
+  test("7. Manual recipe instructions allow typing spaces and newlines freely", async ({
+    page,
+  }) => {
+    await page.goto("/recipes");
+    await page.getByTestId("open-recipe-import").click();
+    await page.getByRole("button", { name: "Manual" }).click();
+    await page.getByRole("button", { name: "Open Blank Recipe Editor" }).click();
+
+    await page
+      .locator("form")
+      .locator("input")
+      .first()
+      .fill("Weeknight Skillet Chicken");
+
+    const instructionsBox = page.locator("form textarea");
+    await instructionsBox.fill("");
+    await instructionsBox.pressSequentially("Season chicken with salt.\nSear until golden brown.");
+    await expect(instructionsBox).toHaveValue(
+      "Season chicken with salt.\nSear until golden brown."
+    );
+
+    await page.getByTestId("confirm-save-recipe").click();
+    await expect(page.getByTestId("confirm-save-recipe")).toBeHidden();
+    await expect(
+      page.getByRole("link", { name: /Weeknight Skillet Chicken/i })
+    ).toBeVisible();
+  });
 });

@@ -1,3 +1,8 @@
+import {
+  isFreeIngredient,
+  matchCanonicalIngredient,
+  type CanonicalMatchCandidate,
+} from "@/lib/recipes/canonical-matcher";
 import { convertQuantity, formatQty, normalizeUnit } from "./units";
 import type {
   MealPlanPricingResult,
@@ -86,6 +91,14 @@ export function calculateMealPlanPricing(params: {
     }
   }
 
+  const matchCandidates: CanonicalMatchCandidate[] = canonicalIngredients.map((c) => ({
+    id: c.id,
+    canonicalName: c.canonicalName,
+    displayName: c.displayName,
+    aliases: c.aliases ?? [],
+    hasStoreItem: storeItemByCanonicalId.has(c.id),
+  }));
+
   const pantryByCanonicalId = new Map<string, PantryStatus>();
   for (const p of pantryItems) {
     pantryByCanonicalId.set(p.canonicalIngredientId, p.status);
@@ -105,14 +118,24 @@ export function calculateMealPlanPricing(params: {
 
     for (const ing of meal.ingredients) {
       if (ing.isOptional) continue;
+      if (isFreeIngredient(ing.canonicalNameFallback || ing.rawText)) continue;
 
       let matchedCanonical = ing.canonicalIngredientId
         ? canonicalById.get(ing.canonicalIngredientId) ?? null
         : null;
 
-      if (!matchedCanonical) {
-        const normFallback = normalizeName(ing.canonicalNameFallback);
-        matchedCanonical = canonicalByAlias.get(normFallback) ?? null;
+      // If missing OR linked to an unpriced shadow canonical row, try smart matcher against priced store catalog
+      if (!matchedCanonical || !storeItemByCanonicalId.has(matchedCanonical.id)) {
+        const smart = matchCanonicalIngredient(
+          ing.canonicalNameFallback || ing.rawText,
+          matchCandidates
+        );
+        if (smart && (!matchedCanonical || smart.hasStoreItem)) {
+          matchedCanonical = canonicalById.get(smart.id) ?? matchedCanonical;
+        } else if (!matchedCanonical) {
+          const normFallback = normalizeName(ing.canonicalNameFallback);
+          matchedCanonical = canonicalByAlias.get(normFallback) ?? null;
+        }
       }
 
       const key = matchedCanonical

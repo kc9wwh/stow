@@ -220,7 +220,8 @@ function stripHtmlToText(html: string): string {
 
 export async function scrapeRecipeFromUrl(
   rawUrl: string,
-  aiProvider: AIProvider
+  aiProvider: AIProvider,
+  canonicalHints: string[] = []
 ): Promise<{ recipe: ExtractedRecipeResult; method: "json_ld" | "ai_fallback" }> {
   const safeUrl = await assertSafeExternalUrl(rawUrl);
 
@@ -251,6 +252,10 @@ export async function scrapeRecipeFromUrl(
   }
 
   const plainText = stripHtmlToText(html).slice(0, 12000);
-  const aiRecipe = await aiProvider.parseRecipeFromText(plainText, safeUrl.toString());
+  const aiRecipe = await aiProvider.parseRecipeFromText(
+    plainText,
+    safeUrl.toString(),
+    canonicalHints
+  );
   return { recipe: aiRecipe, method: "ai_fallback" };
 }

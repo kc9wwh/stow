@@ -109,9 +109,18 @@ Return ONLY valid JSON matching:
     return ReceiptScanResultSchema.parse(raw);
   }
 
-  async extractRecipeFromPhotos(images: ImageInput[]): Promise<ExtractedRecipeResult> {
+  async extractRecipeFromPhotos(
+    images: ImageInput[],
+    canonicalHints: string[] = []
+  ): Promise<ExtractedRecipeResult> {
+    const hintsLine =
+      canonicalHints.length > 0
+        ? `\nWhen an ingredient matches one of these active store canonical names, use that EXACT canonicalName (do not use "or" or "/" alternatives in canonicalName): ${canonicalHints.slice(0, 160).join(", ")}.`
+        : "";
+
     const prompt = `Extract a complete structured recipe from the provided photo(s) (which may be a handwritten card or front/back of a meal-kit card).
 Normalize ingredient units when possible to: tsp, tbsp, fl_oz, cup, pint, quart, gallon, ml, l, oz, lb, g, kg, each, clove, bunch, can, jar, pack, loaf, bottle, bag, box, stick.
+Use a single clean lowercase generic name for canonicalName (e.g. "unsalted butter" instead of "butter or margarine").${hintsLine}
 Return ONLY valid JSON matching:
 {
   "title": "Recipe Title",
@@ -135,9 +144,19 @@ Return ONLY valid JSON matching:
     return ExtractedRecipeResultSchema.parse(raw);
   }
 
-  async parseRecipeFromText(rawText: string, sourceUrl?: string): Promise<ExtractedRecipeResult> {
+  async parseRecipeFromText(
+    rawText: string,
+    sourceUrl?: string,
+    canonicalHints: string[] = []
+  ): Promise<ExtractedRecipeResult> {
+    const hintsLine =
+      canonicalHints.length > 0
+        ? `\nWhen an ingredient matches one of these active store canonical names, use that EXACT canonicalName (do not use "or" or "/" alternatives in canonicalName): ${canonicalHints.slice(0, 160).join(", ")}.`
+        : "";
+
     const prompt = `Parse the following recipe text${sourceUrl ? ` (from ${sourceUrl})` : ""} into structured recipe JSON.
 Normalize ingredient units when possible to: tsp, tbsp, fl_oz, cup, pint, quart, gallon, ml, l, oz, lb, g, kg, each, clove, bunch, can, jar, pack, loaf, bottle, bag, box, stick.
+Use a single clean lowercase generic name for canonicalName.${hintsLine}
 Return ONLY valid JSON matching:
 {
   "title": "Recipe Title",

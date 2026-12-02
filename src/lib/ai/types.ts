@@ -153,6 +153,13 @@ export interface AIProvider {
     images: ImageInput[],
     storeCatalogHints?: CatalogHint[]
   ): Promise<ReceiptScanResult>;
-  extractRecipeFromPhotos(images: ImageInput[]): Promise<ExtractedRecipeResult>;
-  parseRecipeFromText(rawText: string, sourceUrl?: string): Promise<ExtractedRecipeResult>;
+  extractRecipeFromPhotos(
+    images: ImageInput[],
+    canonicalHints?: string[]
+  ): Promise<ExtractedRecipeResult>;
+  parseRecipeFromText(
+    rawText: string,
+    sourceUrl?: string,
+    canonicalHints?: string[]
+  ): Promise<ExtractedRecipeResult>;
 }

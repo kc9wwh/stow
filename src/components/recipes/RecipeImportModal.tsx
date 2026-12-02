@@ -222,8 +222,19 @@ export function RecipeImportModal({
 
   const handleSaveRecipe = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draft || !draft.title.trim() || draft.ingredients.length === 0) {
-      notify("Please provide a title and at least one ingredient", "error");
+    const cleanedInstructions = draft
+      ? draft.instructions.map((l) => l.trim()).filter(Boolean)
+      : [];
+    if (
+      !draft ||
+      !draft.title.trim() ||
+      draft.ingredients.length === 0 ||
+      cleanedInstructions.length === 0
+    ) {
+      notify(
+        "Please provide a title, at least one ingredient, and at least one instruction step",
+        "error"
+      );
       return;
     }
 
@@ -234,6 +245,8 @@ export function RecipeImportModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...draft,
+          title: draft.title.trim(),
+          instructions: cleanedInstructions,
           createdByUserId: activeUser?.id ?? null,
         }),
       });
@@ -540,10 +553,7 @@ export function RecipeImportModal({
                 onChange={(e) =>
                   setDraft({
                     ...draft,
-                    instructions: e.target.value
-                      .split(/\r?\n/)
-                      .map((l) => l.trim())
-                      .filter(Boolean),
+                    instructions: e.target.value.split(/\r?\n/),
                   })
                 }
                 className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-2.5 text-xs"

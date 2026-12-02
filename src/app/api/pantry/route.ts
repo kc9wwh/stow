@@ -4,6 +4,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { canonicalIngredients, pantryItems } from "@/db/schema";
+import { buildCanonicalLookup } from "@/lib/recipes/helpers";
+import { getActiveStore } from "@/lib/stores/active";
 
 const UpsertPantryItemSchema = z.object({
   canonicalIngredientId: z.string().optional(),
@@ -69,14 +71,12 @@ export async function POST(req: Request) {
         );
       }
       const norm = body.name.trim().toLowerCase().replace(/\s+/g, " ");
-      const existingCanonical = db
-        .select()
-        .from(canonicalIngredients)
-        .where(eq(canonicalIngredients.canonicalName, norm))
-        .get();
+      const activeStore = getActiveStore(db);
+      const lookupCanonical = buildCanonicalLookup(db, activeStore.id);
+      const matchedId = lookupCanonical(body.name);
 
-      if (existingCanonical) {
-        canonicalId = existingCanonical.id;
+      if (matchedId) {
+        canonicalId = matchedId;
       } else {
         canonicalId = crypto.randomUUID();
         const displayName = body.name

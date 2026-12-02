@@ -79,8 +79,9 @@ export async function POST(req: Request) {
   try {
     const body = CreateRecipeSchema.parse(await req.json());
     const db = getDb();
+    const store = getActiveStore(db);
     const now = new Date().toISOString();
-    const lookupCanonical = buildCanonicalLookup(db);
+    const lookupCanonical = buildCanonicalLookup(db, store.id);
 
     let imagePath: string | null = null;
     if (body.imageBase64) {

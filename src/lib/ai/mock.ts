@@ -100,7 +100,10 @@ export class MockAIProvider implements AIProvider {
     };
   }
 
-  async extractRecipeFromPhotos(_images: ImageInput[]): Promise<ExtractedRecipeResult> {
+  async extractRecipeFromPhotos(
+    _images: ImageInput[],
+    _canonicalHints?: string[]
+  ): Promise<ExtractedRecipeResult> {
     return {
       title: "Honey Garlic Glazed Salmon Bowls",
       description:
@@ -170,7 +173,11 @@ export class MockAIProvider implements AIProvider {
     };
   }
 
-  async parseRecipeFromText(rawText: string): Promise<ExtractedRecipeResult> {
+  async parseRecipeFromText(
+    rawText: string,
+    _sourceUrl?: string,
+    _canonicalHints?: string[]
+  ): Promise<ExtractedRecipeResult> {
     const lines = rawText
       .split(/\r?\n/)
       .map((l) => l.trim())

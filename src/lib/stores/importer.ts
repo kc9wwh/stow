@@ -6,9 +6,16 @@ import {
   aisles,
   appSettings,
   canonicalIngredients,
+  pantryItems,
+  recipeIngredients,
   storeItems,
   stores,
 } from "@/db/schema";
+import {
+  matchCanonicalIngredient,
+  type CanonicalMatchCandidate,
+} from "@/lib/recipes/canonical-matcher";
+import { parseIngredientLine } from "@/lib/recipes/ingredient-parser";
 import { StoreTemplateSchema, type StoreTemplate, type StoreUnit } from "./schema";
 
 function normalizeCanonicalName(name: string): string {
@@ -208,15 +215,22 @@ export function importStoreTemplate(
             ...incomingReceiptAliases,
           ])
         );
+        const keepCustomPrice =
+          existingStoreItem.priceSource === "receipt" ||
+          existingStoreItem.priceSource === "manual";
         tx.update(storeItems)
           .set({
             aisleId,
             productName: item.productName,
             packageQty: item.packageQty,
             packageUnit: item.packageUnit,
-            priceCents: item.priceCents,
+            priceCents: keepCustomPrice
+              ? existingStoreItem.priceCents
+              : item.priceCents,
             receiptAliasesJson: JSON.stringify(mergedReceiptAliases),
-            lastPriceUpdatedAt: now,
+            lastPriceUpdatedAt: keepCustomPrice
+              ? existingStoreItem.lastPriceUpdatedAt
+              : now,
           })
           .where(eq(storeItems.id, existingStoreItem.id))
           .run();
@@ -241,6 +255,8 @@ export function importStoreTemplate(
       }
     }
 
+    reconcileRecipesAndPantryWithCatalogTx(tx, storeId);
+
     return {
       storeId,
       slug: template.metadata.slug,
@@ -249,6 +265,98 @@ export function importStoreTemplate(
       itemCount: template.items.length,
     };
   });
+}
+
+function reconcileRecipesAndPantryWithCatalogTx(
+  tx: Parameters<Parameters<BetterSQLite3Database<typeof schema>["transaction"]>[0]>[0],
+  storeId: string
+): void {
+  const allCanonical = tx.select().from(canonicalIngredients).all();
+  const storeCatalog = tx
+    .select()
+    .from(storeItems)
+    .where(eq(storeItems.storeId, storeId))
+    .all();
+
+  const pricedCanonicalIds = new Set(storeCatalog.map((s) => s.canonicalIngredientId));
+
+  const candidates: CanonicalMatchCandidate[] = allCanonical.map((c) => ({
+    id: c.id,
+    canonicalName: c.canonicalName,
+    displayName: c.displayName,
+    aliases: parseStringArray(c.aliasesJson),
+    hasStoreItem: pricedCanonicalIds.has(c.id),
+  }));
+
+  // 1. Reconcile recipe ingredients (fix missing links, leading ".5"/"/" parser leftovers, or unpriced shadow links)
+  const allRecipeIngs = tx.select().from(recipeIngredients).all();
+  for (const ing of allRecipeIngs) {
+    const alreadyPriced =
+      ing.canonicalIngredientId && pricedCanonicalIds.has(ing.canonicalIngredientId);
+    if (alreadyPriced) continue;
+
+    let fallbackName = ing.canonicalNameFallback;
+    let quantity = ing.quantity;
+    let unit = ing.unit;
+
+    if (/^[./]/.test(fallbackName.trim())) {
+      const reparsed = parseIngredientLine(ing.rawText);
+      fallbackName = reparsed.canonicalName;
+      if (quantity === null && reparsed.quantity !== null) quantity = reparsed.quantity;
+      if (!unit && reparsed.unit) unit = reparsed.unit;
+    }
+
+    const matched = matchCanonicalIngredient(fallbackName, candidates);
+    if (
+      matched &&
+      matched.hasStoreItem &&
+      (matched.id !== ing.canonicalIngredientId || fallbackName !== ing.canonicalNameFallback)
+    ) {
+      tx.update(recipeIngredients)
+        .set({
+          canonicalIngredientId: matched.id,
+          canonicalNameFallback: fallbackName,
+          quantity,
+          unit,
+        })
+        .where(eq(recipeIngredients.id, ing.id))
+        .run();
+    }
+  }
+
+  // 2. Reconcile unpriced shadow pantry items (e.g. "salt" -> "kosher salt", "white rice" -> "jasmine rice")
+  const allPantry = tx.select().from(pantryItems).all();
+  const pantryByCanonicalId = new Map(allPantry.map((p) => [p.canonicalIngredientId, p]));
+  const canonicalById = new Map(allCanonical.map((c) => [c.id, c]));
+
+  for (const p of allPantry) {
+    if (pricedCanonicalIds.has(p.canonicalIngredientId)) continue;
+    const shadow = canonicalById.get(p.canonicalIngredientId);
+    if (!shadow) continue;
+
+    const matched = matchCanonicalIngredient(shadow.canonicalName, candidates);
+    if (!matched || !matched.hasStoreItem || matched.id === p.canonicalIngredientId) {
+      continue;
+    }
+
+    const targetExisting = pantryByCanonicalId.get(matched.id);
+    if (!targetExisting) {
+      tx.update(pantryItems)
+        .set({ canonicalIngredientId: matched.id })
+        .where(eq(pantryItems.id, p.id))
+        .run();
+      pantryByCanonicalId.set(matched.id, { ...p, canonicalIngredientId: matched.id });
+    } else {
+      // Keep the more stocked status when merging shadow pantry row into canonical store item
+      if (p.status === "in_stock" && targetExisting.status !== "in_stock") {
+        tx.update(pantryItems)
+          .set({ status: "in_stock", updatedAt: p.updatedAt })
+          .where(eq(pantryItems.id, targetExisting.id))
+          .run();
+      }
+      tx.delete(pantryItems).where(eq(pantryItems.id, p.id)).run();
+    }
+  }
 }
 
 export function exportStoreToTemplate(
