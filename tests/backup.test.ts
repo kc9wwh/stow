@@ -162,4 +162,97 @@ describe("Stow Backup & Restore", () => {
     const afterCount = dst.db.select().from(schema.recipes).all().length;
     expect(afterCount).toBe(beforeCount);
   });
+
+  it("preserves dismissed shopping list items and imports legacy backups missing dismissal fields", () => {
+    const src = createTestDb();
+    seedDatabaseIfEmpty(src.db);
+
+    const store = src.db.select().from(schema.stores).limit(1).get()!;
+    const now = new Date().toISOString();
+    src.db
+      .insert(schema.shoppingLists)
+      .values({
+        id: "list-1",
+        mealPlanId: null,
+        storeId: store.id,
+        status: "active",
+        estimatedCheckoutCents: 349,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+
+    src.db
+      .insert(schema.shoppingListItems)
+      .values([
+        {
+          id: "item-active",
+          shoppingListId: "list-1",
+          displayName: "Milk",
+          requiredQtySummary: "1 gal",
+          packagesToBuy: 1,
+          packageLabel: "1 gal",
+          unitPriceCents: 349,
+          lineTotalCents: 349,
+          source: "meal_plan",
+          isUnpriced: 0,
+          isChecked: 0,
+          isDismissed: 0,
+          dismissedAt: null,
+          updatedAt: now,
+        },
+        {
+          id: "item-dismissed",
+          shoppingListId: "list-1",
+          displayName: "Salt",
+          requiredQtySummary: "1 tsp",
+          packagesToBuy: 1,
+          packageLabel: "26 oz",
+          unitPriceCents: 99,
+          lineTotalCents: 99,
+          source: "meal_plan",
+          isUnpriced: 0,
+          isChecked: 0,
+          isDismissed: 1,
+          dismissedAt: now,
+          updatedAt: now,
+        },
+      ])
+      .run();
+
+    const backup = exportStowBackup(src.db, {
+      includeUploads: false,
+      uploadsDir: src.uploadsDir,
+    });
+
+    const dst = createTestDb();
+    importStowBackup(dst.db, backup, { uploadsDir: dst.uploadsDir });
+
+    const restoredDismissed = dst.db
+      .select()
+      .from(schema.shoppingListItems)
+      .where(eq(schema.shoppingListItems.id, "item-dismissed"))
+      .get();
+    expect(restoredDismissed?.isDismissed).toBe(1);
+    expect(restoredDismissed?.dismissedAt).toBe(now);
+
+    // Simulate a legacy v0.1.0 backup missing isDismissed/dismissedAt
+    const legacyBackup = structuredClone(backup) as unknown as {
+      data: { shoppingListItems: Array<Record<string, unknown>> };
+    };
+    for (const item of legacyBackup.data.shoppingListItems) {
+      delete item.isDismissed;
+      delete item.dismissedAt;
+    }
+
+    const legacyDst = createTestDb();
+    importStowBackup(legacyDst.db, legacyBackup, { uploadsDir: legacyDst.uploadsDir });
+    const legacyRestored = legacyDst.db
+      .select()
+      .from(schema.shoppingListItems)
+      .where(eq(schema.shoppingListItems.id, "item-active"))
+      .get();
+    expect(legacyRestored?.isDismissed).toBe(0);
+    expect(legacyRestored?.dismissedAt).toBeNull();
+  });
 });

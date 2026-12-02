@@ -126,7 +126,20 @@ export async function DELETE(
     return NextResponse.json({ ok: true });
   }
 
-  db.delete(shoppingListItems).where(eq(shoppingListItems.id, itemId)).run();
+  if (existing.source === "meal_plan") {
+    const now = new Date().toISOString();
+    db.update(shoppingListItems)
+      .set({
+        isDismissed: 1,
+        dismissedAt: now,
+        updatedAt: now,
+      })
+      .where(eq(shoppingListItems.id, itemId))
+      .run();
+  } else {
+    db.delete(shoppingListItems).where(eq(shoppingListItems.id, itemId)).run();
+  }
+
   const total = recomputeShoppingListTotal(db, existing.shoppingListId);
   return NextResponse.json({ ok: true, estimatedCheckoutCents: total });
 }

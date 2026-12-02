@@ -1,11 +1,12 @@
 import crypto from "node:crypto";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import * as schema from "@/db/schema";
 import {
   aisles,
   canonicalIngredients,
   mealPlanEntries,
+  mealPlans,
   pantryItems,
   recipeIngredients,
   recipes,
@@ -22,6 +23,7 @@ export interface ExistingShopItemSnapshot {
   displayName: string;
   source: "meal_plan" | "pantry_low" | "manual";
   isChecked: number;
+  isDismissed?: number;
   lineTotalCents: number;
 }
 
@@ -53,6 +55,8 @@ function normalizeKey(canonicalId: string | null, displayName: string): string {
  * Pure non-destructive diff:
  * - Never deletes or overwrites `manual` or `pantry_low` items.
  * - Never deletes or overwrites items already marked `isChecked === 1`.
+ * - Never deletes or re-inserts dismissed `meal_plan` items (`isDismissed === 1`),
+ *   preserving them as tombstones across syncs.
  * - Updates existing unchecked `meal_plan` items in-place, inserts new ones,
  *   and removes only unchecked `meal_plan` items no longer required.
  */
@@ -68,7 +72,7 @@ export function computeNonDestructiveSyncDiff(
   for (const item of existingItems) {
     const key = normalizeKey(item.canonicalIngredientId, item.displayName);
 
-    if (item.source !== "meal_plan" || item.isChecked === 1) {
+    if (item.source !== "meal_plan" || item.isChecked === 1 || item.isDismissed === 1) {
       preservedIds.push(item.id);
       coveredKeys.add(key);
       continue;
@@ -212,7 +216,12 @@ export function recomputeShoppingListTotal(
   const items = db
     .select()
     .from(shoppingListItems)
-    .where(eq(shoppingListItems.shoppingListId, shoppingListId))
+    .where(
+      and(
+        eq(shoppingListItems.shoppingListId, shoppingListId),
+        eq(shoppingListItems.isDismissed, 0)
+      )
+    )
     .all();
 
   const total = items.reduce((sum, item) => sum + item.lineTotalCents, 0);
@@ -238,6 +247,8 @@ export function syncShoppingListFromPlan(
       .select()
       .from(shoppingLists)
       .where(and(eq(shoppingLists.storeId, storeId), eq(shoppingLists.status, "active")))
+      .orderBy(desc(shoppingLists.updatedAt))
+      .limit(1)
       .get();
 
     if (!activeList) {
@@ -305,6 +316,7 @@ export function syncShoppingListFromPlan(
         displayName: e.displayName,
         source: e.source,
         isChecked: e.isChecked,
+        isDismissed: e.isDismissed,
         lineTotalCents: e.lineTotalCents,
       })),
       desired
@@ -358,7 +370,12 @@ export function syncShoppingListFromPlan(
     const updatedItems = tx
       .select()
       .from(shoppingListItems)
-      .where(eq(shoppingListItems.shoppingListId, activeList.id))
+      .where(
+        and(
+          eq(shoppingListItems.shoppingListId, activeList.id),
+          eq(shoppingListItems.isDismissed, 0)
+        )
+      )
       .all();
 
     const total = updatedItems.reduce((sum, item) => sum + item.lineTotalCents, 0);
@@ -372,4 +389,120 @@ export function syncShoppingListFromPlan(
       estimatedCheckoutCents: total,
     };
   });
+}
+
+/**
+ * Returns the active shopping list for `storeId`, or creates a new one if none exists.
+ * Only auto-syncs an active meal plan on initial creation if that plan has entries AND
+ * has never been synced to a shopping list for this store (preventing completed lists
+ * from unexpectedly recreating and re-syncing the same plan).
+ */
+export function getOrCreateActiveShoppingList(
+  db: BetterSQLite3Database<typeof schema>,
+  storeId: string
+) {
+  const existing = db
+    .select()
+    .from(shoppingLists)
+    .where(and(eq(shoppingLists.storeId, storeId), eq(shoppingLists.status, "active")))
+    .orderBy(desc(shoppingLists.updatedAt))
+    .limit(1)
+    .get();
+
+  if (existing) {
+    return existing;
+  }
+
+  const created = db.transaction((tx) => {
+    const raced = tx
+      .select()
+      .from(shoppingLists)
+      .where(and(eq(shoppingLists.storeId, storeId), eq(shoppingLists.status, "active")))
+      .orderBy(desc(shoppingLists.updatedAt))
+      .limit(1)
+      .get();
+
+    if (raced) {
+      return { list: raced, autoSyncMealPlanId: null as string | null };
+    }
+
+    const now = new Date().toISOString();
+    const activePlans = tx
+      .select()
+      .from(mealPlans)
+      .where(eq(mealPlans.status, "active"))
+      .orderBy(desc(mealPlans.weekStartDate))
+      .all();
+
+    let currentPlan: (typeof activePlans)[number] | null = null;
+    let planHasEntries = false;
+
+    for (const plan of activePlans) {
+      const hasEntry = tx
+        .select({ id: mealPlanEntries.id })
+        .from(mealPlanEntries)
+        .where(eq(mealPlanEntries.mealPlanId, plan.id))
+        .limit(1)
+        .get();
+      if (hasEntry) {
+        currentPlan = plan;
+        planHasEntries = true;
+        break;
+      }
+    }
+
+    if (!currentPlan && activePlans.length > 0) {
+      currentPlan = activePlans[0];
+      planHasEntries = false;
+    }
+
+    const priorListForPlan = currentPlan
+      ? tx
+          .select({ id: shoppingLists.id })
+          .from(shoppingLists)
+          .where(
+            and(
+              eq(shoppingLists.storeId, storeId),
+              eq(shoppingLists.mealPlanId, currentPlan.id)
+            )
+          )
+          .limit(1)
+          .get()
+      : undefined;
+
+    const id = crypto.randomUUID();
+    tx.insert(shoppingLists)
+      .values({
+        id,
+        mealPlanId: currentPlan?.id ?? null,
+        storeId,
+        status: "active",
+        estimatedCheckoutCents: 0,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+
+    const insertedList = tx
+      .select()
+      .from(shoppingLists)
+      .where(eq(shoppingLists.id, id))
+      .get()!;
+
+    const autoSyncMealPlanId =
+      currentPlan && planHasEntries && !priorListForPlan ? currentPlan.id : null;
+
+    return { list: insertedList, autoSyncMealPlanId };
+  });
+
+  if (created.autoSyncMealPlanId) {
+    syncShoppingListFromPlan(db, created.autoSyncMealPlanId, storeId);
+    return db
+      .select()
+      .from(shoppingLists)
+      .where(eq(shoppingLists.id, created.list.id))
+      .get()!;
+  }
+
+  return created.list;
 }

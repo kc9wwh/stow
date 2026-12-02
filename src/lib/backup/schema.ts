@@ -173,6 +173,8 @@ export const BackupShoppingListItemSchema = z.object({
   isChecked: z.number().int().default(0),
   checkedAt: z.string().nullable().default(null),
   checkedByUserId: z.string().nullable().default(null),
+  isDismissed: z.number().int().default(0),
+  dismissedAt: z.string().nullable().default(null),
   updatedAt: z.string().min(1),
 });
 

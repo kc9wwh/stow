@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -15,6 +15,13 @@ import {
   X,
 } from "lucide-react";
 import { formatCents } from "@/lib/format";
+import {
+  applyPendingMutationsToShopData,
+  deserializePendingMutations,
+  prunePendingMutationsForList,
+  serializePendingMutations,
+  type PendingShopMutation,
+} from "@/lib/shopping/client-sync";
 import { useApp } from "@/components/providers/AppProvider";
 import { ReceiptScannerModal } from "@/components/shop/ReceiptScannerModal";
 
@@ -58,6 +65,7 @@ interface ShopResponse {
 }
 
 const CACHE_KEY = "stow_shop_cache_v1";
+const PENDING_MUTATIONS_KEY = "stow_shop_pending_v1";
 
 export default function ShopPage() {
   const { activeUser, notify } = useApp();
@@ -76,57 +84,176 @@ export default function ShopPage() {
 
   const [receiptOpen, setReceiptOpen] = useState(false);
 
-  const loadList = useCallback(async (silent = false) => {
+  const inFlightMutationsRef = useRef(0);
+  const mutationEpochRef = useRef(0);
+  const pendingMutationsRef = useRef<Map<string, PendingShopMutation>>(new Map());
+  const flushingPendingRef = useRef(false);
+
+  const persistPendingMutations = useCallback(() => {
+    if (typeof window === "undefined") return;
+    window.localStorage.setItem(
+      PENDING_MUTATIONS_KEY,
+      serializePendingMutations(pendingMutationsRef.current)
+    );
+  }, []);
+
+  const flushPendingMutations = useCallback(async (): Promise<boolean> => {
+    if (flushingPendingRef.current) return false;
+    if (pendingMutationsRef.current.size === 0) return true;
+
+    flushingPendingRef.current = true;
     try {
-      const res = await fetch("/api/shopping-list", { cache: "no-store" });
-      if (!res.ok) throw new Error("Network error");
-      const json = (await res.json()) as ShopResponse;
-      setData(json);
-      setOfflineMode(false);
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(CACHE_KEY, JSON.stringify(json));
+      const queued = Array.from(pendingMutationsRef.current.values()).sort(
+        (a, b) => a.queuedAt - b.queuedAt
+      );
+
+      for (const mutation of queued) {
+        const current = pendingMutationsRef.current.get(mutation.itemId);
+        if (!current || current.queuedAt !== mutation.queuedAt) continue;
+
+        try {
+          const res =
+            mutation.type === "toggle"
+              ? await fetch(`/api/shopping-list/items/${mutation.itemId}`, {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    isChecked: mutation.isChecked,
+                    checkedByUserId: mutation.checkedByUserId,
+                  }),
+                })
+              : await fetch(`/api/shopping-list/items/${mutation.itemId}`, {
+                  method: "DELETE",
+                });
+
+          if (res.ok || res.status === 404) {
+            const latest = pendingMutationsRef.current.get(mutation.itemId);
+            if (latest && latest.queuedAt === mutation.queuedAt) {
+              pendingMutationsRef.current.delete(mutation.itemId);
+              persistPendingMutations();
+            }
+          }
+        } catch {
+          return false;
+        }
       }
-      if (json.aisles.length > 0 && !newItemAisleId) {
-        setNewItemAisleId(json.aisles[0].id);
+
+      return pendingMutationsRef.current.size === 0;
+    } finally {
+      flushingPendingRef.current = false;
+    }
+  }, [persistPendingMutations]);
+
+  const loadList = useCallback(
+    async (silent = false) => {
+      if (silent && inFlightMutationsRef.current > 0) {
+        return;
       }
-    } catch {
-      setOfflineMode(true);
-      if (!silent && typeof window !== "undefined") {
-        const cached = window.localStorage.getItem(CACHE_KEY);
-        if (cached) {
-          try {
-            setData(JSON.parse(cached) as ShopResponse);
-          } catch {
-            // ignore
+
+      const flushedAll = await flushPendingMutations();
+      const epochBeforeFetch = mutationEpochRef.current;
+
+      try {
+        const res = await fetch("/api/shopping-list", { cache: "no-store" });
+        if (!res.ok) throw new Error("Network error");
+        const json = (await res.json()) as ShopResponse;
+
+        if (mutationEpochRef.current !== epochBeforeFetch) {
+          return;
+        }
+
+        const pruned = prunePendingMutationsForList(
+          pendingMutationsRef.current,
+          json.shoppingList.id
+        );
+        if (pruned.size !== pendingMutationsRef.current.size) {
+          pendingMutationsRef.current = pruned;
+          persistPendingMutations();
+        }
+
+        const reconciled = applyPendingMutationsToShopData(
+          json,
+          pendingMutationsRef.current
+        );
+        setData(reconciled);
+        setOfflineMode(!flushedAll && pendingMutationsRef.current.size > 0);
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem(CACHE_KEY, JSON.stringify(reconciled));
+        }
+        if (json.aisles.length > 0) {
+          setNewItemAisleId((prev) => prev || json.aisles[0].id);
+        }
+      } catch {
+        setOfflineMode(true);
+        if (!silent && typeof window !== "undefined") {
+          const cached = window.localStorage.getItem(CACHE_KEY);
+          if (cached) {
+            try {
+              const parsed = JSON.parse(cached) as ShopResponse;
+              setData(
+                applyPendingMutationsToShopData(parsed, pendingMutationsRef.current)
+              );
+            } catch {
+              // ignore
+            }
           }
         }
       }
-    }
-  }, [newItemAisleId]);
+    },
+    [flushPendingMutations, persistPendingMutations]
+  );
 
   useEffect(() => {
     if (typeof window !== "undefined") {
+      pendingMutationsRef.current = deserializePendingMutations(
+        window.localStorage.getItem(PENDING_MUTATIONS_KEY)
+      );
       const cached = window.localStorage.getItem(CACHE_KEY);
       if (cached) {
         try {
-          setData(JSON.parse(cached) as ShopResponse);
+          const parsed = JSON.parse(cached) as ShopResponse;
+          setData(
+            applyPendingMutationsToShopData(parsed, pendingMutationsRef.current)
+          );
         } catch {
           // ignore
         }
       }
     }
-    loadList();
+    void loadList();
+
+    const handleOnline = () => {
+      void loadList(true);
+    };
+    window.addEventListener("online", handleOnline);
 
     const interval = setInterval(() => {
       if (document.visibilityState === "visible") {
-        loadList(true);
+        void loadList(true);
       }
     }, 8000);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("online", handleOnline);
+    };
   }, [loadList]);
 
   const toggleChecked = async (item: ShopItem) => {
     const nextChecked = !item.isChecked;
+    const mutation: PendingShopMutation = {
+      type: "toggle",
+      itemId: item.id,
+      shoppingListId: item.shoppingListId,
+      isChecked: nextChecked,
+      checkedByUserId: activeUser?.id ?? null,
+      queuedAt: Date.now(),
+    };
+
+    pendingMutationsRef.current.set(item.id, mutation);
+    persistPendingMutations();
+    mutationEpochRef.current += 1;
+    inFlightMutationsRef.current += 1;
+
     // Optimistic update + local cache
     setData((prev) => {
       if (!prev) return prev;
@@ -151,10 +278,22 @@ export default function ShopPage() {
           checkedByUserId: activeUser?.id ?? null,
         }),
       });
-      if (!res.ok) throw new Error("Failed");
-      setOfflineMode(false);
+      if (res.ok || res.status === 404) {
+        const latest = pendingMutationsRef.current.get(item.id);
+        if (latest && latest.queuedAt === mutation.queuedAt) {
+          pendingMutationsRef.current.delete(item.id);
+          persistPendingMutations();
+        }
+        if (pendingMutationsRef.current.size === 0) {
+          setOfflineMode(false);
+        }
+      } else {
+        throw new Error("Failed");
+      }
     } catch {
       setOfflineMode(true);
+    } finally {
+      inFlightMutationsRef.current = Math.max(0, inFlightMutationsRef.current - 1);
     }
   };
 
@@ -162,6 +301,9 @@ export default function ShopPage() {
     e.preventDefault();
     if (!newItemName.trim()) return;
     setAddingManual(true);
+    mutationEpochRef.current += 1;
+    inFlightMutationsRef.current += 1;
+    let added = false;
     try {
       const res = await fetch("/api/shopping-list", {
         method: "POST",
@@ -178,10 +320,14 @@ export default function ShopPage() {
       });
       if (res.ok) {
         setNewItemName("");
-        await loadList();
+        added = true;
       }
     } finally {
+      inFlightMutationsRef.current = Math.max(0, inFlightMutationsRef.current - 1);
       setAddingManual(false);
+    }
+    if (added) {
+      await loadList();
     }
   };
 
@@ -190,16 +336,27 @@ export default function ShopPage() {
       await loadList();
       return;
     }
-    const res = await fetch("/api/shopping-list", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "sync",
-        mealPlanId: data.shoppingList.mealPlanId,
-      }),
-    });
-    if (res.ok) {
-      notify("Synced plan items (kept manual & checked items)");
+    mutationEpochRef.current += 1;
+    inFlightMutationsRef.current += 1;
+    let synced = false;
+    try {
+      await flushPendingMutations();
+      const res = await fetch("/api/shopping-list", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "sync",
+          mealPlanId: data.shoppingList.mealPlanId,
+        }),
+      });
+      if (res.ok) {
+        notify("Synced plan items (kept manual & checked items)");
+        synced = true;
+      }
+    } finally {
+      inFlightMutationsRef.current = Math.max(0, inFlightMutationsRef.current - 1);
+    }
+    if (synced) {
       await loadList();
     }
   };
@@ -217,26 +374,105 @@ export default function ShopPage() {
     const cents = Math.round(Number(editPriceDollars) * 100);
     const qty = Math.max(1, Math.round(Number(editQty) || 1));
 
-    const res = await fetch(`/api/shopping-list/items/${editingItem.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        unitPriceCents: Number.isFinite(cents) && cents >= 0 ? cents : 0,
-        packagesToBuy: qty,
-        aisleId: editAisleId || null,
-        updateCatalog: true,
-      }),
-    });
-    if (res.ok) {
-      notify("Updated item & store catalog");
-      setEditingItem(null);
+    mutationEpochRef.current += 1;
+    inFlightMutationsRef.current += 1;
+    let saved = false;
+    try {
+      const res = await fetch(`/api/shopping-list/items/${editingItem.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          unitPriceCents: Number.isFinite(cents) && cents >= 0 ? cents : 0,
+          packagesToBuy: qty,
+          aisleId: editAisleId || null,
+          updateCatalog: true,
+        }),
+      });
+      if (res.ok) {
+        notify("Updated item & store catalog");
+        setEditingItem(null);
+        saved = true;
+      }
+    } finally {
+      inFlightMutationsRef.current = Math.max(0, inFlightMutationsRef.current - 1);
+    }
+    if (saved) {
       await loadList();
     }
   };
 
-  const deleteItem = async (id: string) => {
-    await fetch(`/api/shopping-list/items/${id}`, { method: "DELETE" });
-    await loadList();
+  const deleteItem = async (item: ShopItem) => {
+    const mutation: PendingShopMutation = {
+      type: "delete",
+      itemId: item.id,
+      shoppingListId: item.shoppingListId,
+      queuedAt: Date.now(),
+    };
+
+    pendingMutationsRef.current.set(item.id, mutation);
+    persistPendingMutations();
+    mutationEpochRef.current += 1;
+    inFlightMutationsRef.current += 1;
+
+    setData((prev) => {
+      if (!prev) return prev;
+      const nextItems = prev.items.filter((i) => i.id !== item.id);
+      const nextTotal = nextItems.reduce((sum, i) => sum + i.lineTotalCents, 0);
+      const next = {
+        ...prev,
+        shoppingList: {
+          ...prev.shoppingList,
+          estimatedCheckoutCents: nextTotal,
+        },
+        items: nextItems,
+      };
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(CACHE_KEY, JSON.stringify(next));
+      }
+      return next;
+    });
+
+    try {
+      const res = await fetch(`/api/shopping-list/items/${item.id}`, {
+        method: "DELETE",
+      });
+      if (res.ok || res.status === 404) {
+        const latest = pendingMutationsRef.current.get(item.id);
+        if (latest && latest.queuedAt === mutation.queuedAt) {
+          pendingMutationsRef.current.delete(item.id);
+          persistPendingMutations();
+        }
+        if (res.ok && pendingMutationsRef.current.size === 0) {
+          const json = (await res.json()) as { estimatedCheckoutCents?: number };
+          if (typeof json?.estimatedCheckoutCents === "number") {
+            const serverTotal = json.estimatedCheckoutCents;
+            setData((prev) => {
+              if (!prev) return prev;
+              const next = {
+                ...prev,
+                shoppingList: {
+                  ...prev.shoppingList,
+                  estimatedCheckoutCents: serverTotal,
+                },
+              };
+              if (typeof window !== "undefined") {
+                window.localStorage.setItem(CACHE_KEY, JSON.stringify(next));
+              }
+              return next;
+            });
+          }
+        }
+        if (pendingMutationsRef.current.size === 0) {
+          setOfflineMode(false);
+        }
+      } else {
+        throw new Error("Failed");
+      }
+    } catch {
+      setOfflineMode(true);
+    } finally {
+      inFlightMutationsRef.current = Math.max(0, inFlightMutationsRef.current - 1);
+    }
   };
 
   const items = data?.items ?? [];
@@ -442,7 +678,7 @@ export default function ShopPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => deleteItem(item.id)}
+                      onClick={() => deleteItem(item)}
                       aria-label={`Delete ${item.displayName}`}
                       className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:text-rose-600"
                     >
@@ -597,7 +833,7 @@ export default function ShopPage() {
           shoppingListId={data.shoppingList.id}
           estimatedTotalCents={data.shoppingList.estimatedCheckoutCents}
           onClose={() => setReceiptOpen(false)}
-          onSaved={loadList}
+          onSaved={() => void loadList()}
         />
       )}
     </div>
