@@ -9,6 +9,7 @@ import {
   matchReceiptLineToCatalog,
   type CatalogMatchCandidate,
 } from "@/lib/receipts/matcher";
+import { normalizeReceiptPriceForCatalog } from "@/lib/receipts/pricing";
 import { getActiveStore } from "@/lib/stores/active";
 
 const ScanReceiptSchema = z.object({
@@ -54,6 +55,8 @@ export async function POST(req: Request) {
       storeItemId: item.id,
       productName: item.productName,
       packageLabel: item.packageLabel,
+      packageQty: item.packageQty,
+      packageUnit: item.packageUnit,
       priceCents: item.priceCents,
       canonicalName: canonical.canonicalName,
       displayName: canonical.displayName,
@@ -90,9 +93,31 @@ export async function POST(req: Request) {
         line.suggestedCanonicalName,
         catalog
       );
+      const normalized = normalizeReceiptPriceForCatalog(
+        {
+          pricingBasis: line.pricingBasis,
+          quantity: line.quantity,
+          priceCents: line.priceCents,
+          unitPriceCents: line.unitPriceCents ?? null,
+          weight: line.weight ?? null,
+        },
+        match.matchedStoreItemId &&
+          match.matchedPackageQty !== null &&
+          match.matchedPackageUnit !== null
+          ? {
+              packageQty: match.matchedPackageQty,
+              packageUnit: match.matchedPackageUnit,
+            }
+          : null
+      );
       return {
         ...line,
         ...match,
+        pricingBasis: normalized.pricingBasis,
+        unitPriceCents: normalized.effectiveUnitPriceCents,
+        weight: normalized.effectiveWeight,
+        normalizedCatalogPriceCents: normalized.catalogPriceCents,
+        priceConversionWarning: normalized.warning,
       };
     });
 
@@ -105,6 +130,8 @@ export async function POST(req: Request) {
         storeItemId: c.storeItemId,
         productName: c.productName,
         packageLabel: c.packageLabel,
+        packageQty: c.packageQty,
+        packageUnit: c.packageUnit,
         priceCents: c.priceCents,
       })),
       aiStatus,

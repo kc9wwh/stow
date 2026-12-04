@@ -300,6 +300,12 @@ export const groceryTripItems = sqliteTable(
     rawReceiptLabel: text("raw_receipt_label").notNull(),
     quantity: real("quantity").notNull().default(1),
     priceCents: integer("price_cents").notNull(),
+    pricingBasis: text("pricing_basis")
+      .$type<"unit" | "per_lb" | "per_oz">()
+      .notNull()
+      .default("unit"),
+    unitPriceCents: integer("unit_price_cents"),
+    weight: real("weight"),
     priceUpdatedCatalog: integer("price_updated_catalog").notNull().default(0),
   },
   (table) => [index("grocery_trip_items_trip_idx").on(table.tripId)]

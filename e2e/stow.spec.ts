@@ -93,6 +93,9 @@ test.describe.serial("Stow v0.1 End-to-End Verification", () => {
     // Scan sample receipt -> logs trip, updates prices, learns receipt aliases
     await page.getByRole("button", { name: /Scan Receipt/i }).click();
     await page.getByTestId("mock-scan-receipt-btn").click();
+    await expect(page.locator("span").filter({ hasText: /^Per lb$/ })).toBeVisible();
+    await expect(page.getByText(/Update 1\.5 lb pack/)).toBeVisible();
+    await expect(page.getByText("$4.94")).toBeVisible();
     await page.getByTestId("confirm-receipt-save").click();
     await expect(page.getByTestId("confirm-receipt-save")).toBeHidden();
 
@@ -137,7 +140,7 @@ test.describe.serial("Stow v0.1 End-to-End Verification", () => {
     await expect(page.getByRole("button", { name: "Copy Week" }).first()).toBeVisible();
 
     await page.getByRole("button", { name: "Spend & Trips" }).click();
-    await expect(page.getByText("$14.55")).toBeVisible();
+    await expect(page.getByText("$18.96")).toBeVisible();
 
     await page.getByRole("button", { name: "Recipe Insights" }).click();
     await expect(page.getByText("Smoky Paprika Chicken Fajitas")).toBeVisible();

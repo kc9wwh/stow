@@ -73,7 +73,13 @@ export async function POST(req: Request) {
       const norm = body.name.trim().toLowerCase().replace(/\s+/g, " ");
       const activeStore = getActiveStore(db);
       const lookupCanonical = buildCanonicalLookup(db, activeStore.id);
-      const matchedId = lookupCanonical(body.name);
+      const matchedId =
+        lookupCanonical(body.name) ??
+        db
+          .select({ id: canonicalIngredients.id })
+          .from(canonicalIngredients)
+          .where(eq(canonicalIngredients.canonicalName, norm))
+          .get()?.id;
 
       if (matchedId) {
         canonicalId = matchedId;

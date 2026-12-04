@@ -15,6 +15,8 @@ import {
   Users,
 } from "lucide-react";
 import { formatCents } from "@/lib/format";
+import { normalizeUnit } from "@/lib/pricing/units";
+import { getCatalogPricePerLbCents } from "@/lib/receipts/pricing";
 import { useApp } from "@/components/providers/AppProvider";
 import { BackupRestoreCard } from "@/components/settings/BackupRestoreCard";
 import { NumericInput } from "@/components/ui/NumericInput";
@@ -33,6 +35,8 @@ interface StoreItemRow {
   displayName: string;
   productName: string;
   packageLabel: string;
+  packageQty: number;
+  packageUnit: string;
   priceCents: number;
   receiptAliases: string[];
 }
@@ -132,6 +136,20 @@ export default function SettingsPage() {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ priceCents: cents }),
+    });
+    if (res.ok) {
+      notify("Updated store item price");
+      await loadStores();
+    }
+  };
+
+  const updateCatalogPerLbPrice = async (itemId: string, cents: number) => {
+    if (!activeStore) return;
+    if (!Number.isFinite(cents) || cents < 0) return;
+    const res = await fetch(`/api/stores/${activeStore.id}/items/${itemId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pricePerLbCents: cents }),
     });
     if (res.ok) {
       notify("Updated store item price");
@@ -361,32 +379,55 @@ export default function SettingsPage() {
           </div>
 
           <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
-            {filteredItems.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-2 rounded-xl bg-[var(--bg-subtle)] px-3 py-2 text-xs"
-              >
-                <div className="min-w-0">
-                  <div className="truncate font-semibold">{item.productName}</div>
-                  <div className="text-[11px] text-[var(--text-secondary)]">
-                    {item.packageLabel}
-                    {item.receiptAliases.length > 0
-                      ? ` · Aliases: ${item.receiptAliases.join(", ")}`
-                      : ""}
+            {filteredItems.map((item) => {
+              const isLbPack = normalizeUnit(item.packageUnit) === "lb";
+              const perLbCents = isLbPack
+                ? getCatalogPricePerLbCents(
+                    item.priceCents,
+                    item.packageQty,
+                    item.packageUnit
+                  )
+                : null;
+              return (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-2 rounded-xl bg-[var(--bg-subtle)] px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold">{item.productName}</div>
+                    <div className="text-[11px] text-[var(--text-secondary)]">
+                      {item.packageLabel}
+                      {perLbCents !== null ? ` · ${formatCents(perLbCents)}/lb` : ""}
+                      {item.receiptAliases.length > 0
+                        ? ` · Aliases: ${item.receiptAliases.join(", ")}`
+                        : ""}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {isLbPack && item.packageQty !== 1 && perLbCents !== null && (
+                      <div className="flex items-center gap-1">
+                        <CatalogPriceInput
+                          key={`perlb-${item.id}-${item.priceCents}`}
+                          ariaLabel={`Price per lb for ${item.productName}`}
+                          priceCents={perLbCents}
+                          onCommitCents={(cents) => updateCatalogPerLbPrice(item.id, cents)}
+                        />
+                        <span className="text-[11px] text-[var(--text-secondary)]">/lb</span>
+                      </div>
+                    )}
+                    <span className="font-bold tabular-nums">
+                      {formatCents(item.priceCents)}
+                    </span>
+                    <CatalogPriceInput
+                      key={`pack-${item.id}-${item.priceCents}`}
+                      ariaLabel={`Price for ${item.productName}`}
+                      priceCents={item.priceCents}
+                      onCommitCents={(cents) => updateCatalogPrice(item.id, cents)}
+                    />
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold tabular-nums">
-                    {formatCents(item.priceCents)}
-                  </span>
-                  <CatalogPriceInput
-                    productName={item.productName}
-                    priceCents={item.priceCents}
-                    onCommitCents={(cents) => updateCatalogPrice(item.id, cents)}
-                  />
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>
@@ -589,11 +630,11 @@ export default function SettingsPage() {
 }
 
 function CatalogPriceInput({
-  productName,
+  ariaLabel,
   priceCents,
   onCommitCents,
 }: {
-  productName: string;
+  ariaLabel: string;
   priceCents: number;
   onCommitCents: (cents: number) => void;
 }) {
@@ -619,7 +660,7 @@ function CatalogPriceInput({
           onCommitCents(nextCents);
         }
       }}
-      aria-label={`Price for ${productName}`}
+      aria-label={ariaLabel}
       className="w-20 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-right text-xs tabular-nums"
     />
   );
