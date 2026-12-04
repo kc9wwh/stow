@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Camera, FileText, Globe, PenLine, Sparkles, X } from "lucide-react";
 import { fileToImageInput } from "@/lib/format";
 import { orderIngredientsBySection } from "@/lib/recipes/sections";
+import { scaleRecipeIngredients } from "@/lib/recipes/scaling";
 import { parseNumericDraft } from "@/lib/numeric-input";
 import {
   IngredientSectionEditor,
@@ -71,6 +72,9 @@ export function RecipeImportModal({
   const [rawText, setRawText] = useState("");
   const [usedMock, setUsedMock] = useState(false);
   const [draft, setDraft] = useState<DraftRecipe | null>(null);
+  const [baselineServings, setBaselineServings] = useState(4);
+  const [baselineIngredients, setBaselineIngredients] = useState<EditableRecipeIngredient[]>([]);
+  const [servingsMode, setServingsMode] = useState<"scale" | "relabel">("scale");
   const [servingsInput, setServingsInput] = useState("4");
   const [prepTimeInput, setPrepTimeInput] = useState("");
   const [cookTimeInput, setCookTimeInput] = useState("");
@@ -79,6 +83,9 @@ export function RecipeImportModal({
 
   const loadDraft = (next: DraftRecipe) => {
     setDraft(next);
+    setBaselineServings(next.servings);
+    setBaselineIngredients(next.ingredients);
+    setServingsMode("scale");
     setServingsInput(String(next.servings));
     setPrepTimeInput(next.prepTimeMinutes !== null ? String(next.prepTimeMinutes) : "");
     setCookTimeInput(next.cookTimeMinutes !== null ? String(next.cookTimeMinutes) : "");
@@ -86,6 +93,9 @@ export function RecipeImportModal({
 
   const reset = () => {
     setDraft(null);
+    setBaselineServings(4);
+    setBaselineIngredients([]);
+    setServingsMode("scale");
     setServingsInput("4");
     setPrepTimeInput("");
     setCookTimeInput("");
@@ -97,6 +107,61 @@ export function RecipeImportModal({
   const handleClose = () => {
     reset();
     onClose();
+  };
+
+  const handleServingsInputChange = (nextValue: string) => {
+    setServingsInput(nextValue);
+    const parsed = parseNumericDraft(nextValue, { mode: "integer", min: 1 });
+    if (!parsed.valid || parsed.value === null) return;
+    const target = parsed.value;
+    setDraft((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        servings: target,
+        ingredients:
+          servingsMode === "scale"
+            ? scaleRecipeIngredients(baselineIngredients, baselineServings, target)
+            : baselineIngredients,
+      };
+    });
+  };
+
+  const handleServingsModeChange = (nextMode: "scale" | "relabel") => {
+    setServingsMode(nextMode);
+    const parsed = parseNumericDraft(servingsInput, { mode: "integer", min: 1 });
+    const target = parsed.valid && parsed.value !== null ? parsed.value : baselineServings;
+    setDraft((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        servings: target,
+        ingredients:
+          nextMode === "scale"
+            ? scaleRecipeIngredients(baselineIngredients, baselineServings, target)
+            : baselineIngredients,
+      };
+    });
+  };
+
+  const handleRebaseToCurrentServings = () => {
+    if (!draft) return;
+    const parsed = parseNumericDraft(servingsInput, { mode: "integer", min: 1 });
+    if (!parsed.valid || parsed.value === null) return;
+    setBaselineServings(parsed.value);
+    setBaselineIngredients(draft.ingredients);
+    setServingsMode("scale");
+  };
+
+  const handleDraftIngredientsChange = (nextIngredients: EditableRecipeIngredient[]) => {
+    const parsed = parseNumericDraft(servingsInput, { mode: "integer", min: 1 });
+    const currentServings =
+      parsed.valid && parsed.value !== null
+        ? parsed.value
+        : draft?.servings ?? baselineServings;
+    setBaselineServings(currentServings);
+    setBaselineIngredients(nextIngredients);
+    setDraft((prev) => (prev ? { ...prev, ingredients: nextIngredients } : prev));
   };
 
   const runPhotoExtract = async (images: Array<{ base64: string; mimeType: string }>) => {
@@ -478,7 +543,7 @@ export function RecipeImportModal({
                 <QuantityStepper
                   id="recipe-draft-servings"
                   value={servingsInput}
-                  onValueChange={setServingsInput}
+                  onValueChange={handleServingsInputChange}
                   min={1}
                   ariaLabel="Servings"
                   data-testid="recipe-servings-stepper"
@@ -520,11 +585,75 @@ export function RecipeImportModal({
               </div>
             </div>
 
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 px-2.5 py-1.5 text-[11px]">
+              <div
+                className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 font-semibold"
+                role="group"
+                aria-label="Servings adjustment mode"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleServingsModeChange("scale")}
+                  data-testid="import-servings-mode-scale"
+                  className={`rounded-md px-2 py-1 transition ${
+                    servingsMode === "scale"
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  Scale ingredients
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleServingsModeChange("relabel")}
+                  data-testid="import-servings-mode-relabel"
+                  className={`rounded-md px-2 py-1 transition ${
+                    servingsMode === "relabel"
+                      ? "bg-amber-500 text-white shadow-xs"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  Fix label only
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2" data-testid="import-servings-status">
+                {servingsParsed.valid &&
+                servingsParsed.value !== null &&
+                servingsParsed.value !== baselineServings ? (
+                  servingsMode === "scale" ? (
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                      Scaled {baselineServings} → {servingsParsed.value} (
+                      {Number((servingsParsed.value / baselineServings).toFixed(2))}×)
+                    </span>
+                  ) : (
+                    <>
+                      <span className="font-semibold text-amber-700 dark:text-amber-300">
+                        Label {baselineServings} → {servingsParsed.value} (unscaled)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleRebaseToCurrentServings}
+                        data-testid="import-rebase-servings-btn"
+                        className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-semibold hover:border-emerald-500"
+                      >
+                        Use {servingsParsed.value} as base
+                      </button>
+                    </>
+                  )
+                ) : (
+                  <span className="text-[var(--text-secondary)]">
+                    Base: {baselineServings} servings
+                  </span>
+                )}
+              </div>
+            </div>
+
             {/* Ingredients */}
             <IngredientSectionEditor
               ingredients={draft.ingredients}
               compact
-              onChange={(next) => setDraft({ ...draft, ingredients: next })}
+              onChange={handleDraftIngredientsChange}
             />
 
             {/* Instructions */}

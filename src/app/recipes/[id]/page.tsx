@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   CalendarPlus,
@@ -14,7 +14,9 @@ import {
   ThumbsUp,
 } from "lucide-react";
 import { formatCents, getMondayIso } from "@/lib/format";
+import { parseNumericDraft } from "@/lib/numeric-input";
 import type { MealPlanPricingResult } from "@/lib/pricing/types";
+import { scaleRecipeIngredients } from "@/lib/recipes/scaling";
 import {
   groupIngredientsBySection,
   orderIngredientsBySection,
@@ -26,6 +28,7 @@ import {
 } from "@/components/recipes/IngredientSectionEditor";
 import { useApp } from "@/components/providers/AppProvider";
 import { QuickAddStoreItemModal } from "@/components/stores/QuickAddStoreItemModal";
+import { QuantityStepper } from "@/components/ui/QuantityStepper";
 
 interface RatingBreakdown {
   id: string;
@@ -70,12 +73,29 @@ interface RecipeDetailResponse {
   };
 }
 
-export default function RecipeDetailPage() {
+function RecipeDetailContent() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { activeUser, notify } = useApp();
 
+  const servingsQueryParam = searchParams.get("servings");
+  const initialUrlServings = useMemo(() => {
+    if (!servingsQueryParam) return null;
+    const parsed = parseNumericDraft(servingsQueryParam, { mode: "integer", min: 1 });
+    return parsed.valid ? parsed.value : null;
+  }, [servingsQueryParam]);
+
   const [data, setData] = useState<RecipeDetailResponse | null>(null);
+  const [targetServingsInput, setTargetServingsInput] = useState("");
+  const initializedRecipeIdRef = useRef<string | null>(null);
+  const [scaledPricing, setScaledPricing] = useState<{
+    servings: number;
+    pricing: MealPlanPricingResult;
+  } | null>(null);
+  const [pricingRefreshTick, setPricingRefreshTick] = useState(0);
+  const [savingScaled, setSavingScaled] = useState(false);
+
   const [stars, setStars] = useState(5);
   const [wouldMakeAgain, setWouldMakeAgain] = useState(true);
   const [notes, setNotes] = useState("");
@@ -97,12 +117,63 @@ export default function RecipeDetailPage() {
     if (res.ok) {
       const json = (await res.json()) as RecipeDetailResponse;
       setData(json);
+      if (initializedRecipeIdRef.current !== json.recipe.id) {
+        initializedRecipeIdRef.current = json.recipe.id;
+        setTargetServingsInput(
+          String(initialUrlServings ?? json.recipe.servings)
+        );
+      }
+      setPricingRefreshTick((t) => t + 1);
     }
-  }, [params.id]);
+  }, [params.id, initialUrlServings]);
 
   useEffect(() => {
     loadDetail();
   }, [loadDetail]);
+
+  const targetServingsParsed = parseNumericDraft(targetServingsInput, {
+    mode: "integer",
+    min: 1,
+  });
+  const baseServings = data?.recipe.servings ?? 4;
+  const targetServings =
+    targetServingsParsed.valid && targetServingsParsed.value !== null
+      ? targetServingsParsed.value
+      : baseServings;
+  const isScaled = Boolean(
+    data &&
+      targetServingsParsed.valid &&
+      targetServingsParsed.value !== null &&
+      targetServingsParsed.value !== data.recipe.servings
+  );
+
+  // Fetch scaled pricing when target servings differs from saved recipe servings
+  useEffect(() => {
+    if (!data || !isScaled) {
+      setScaledPricing(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    fetch(`/api/recipes/${data.recipe.id}?servings=${targetServings}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: RecipeDetailResponse | null) => {
+        if (json && !controller.signal.aborted) {
+          setScaledPricing({
+            servings: targetServings,
+            pricing: json.recipe.pricing,
+          });
+        }
+      })
+      .catch(() => {
+        // Ignore aborted or offline fetches; base pricing remains visible
+      });
+
+    return () => controller.abort();
+  }, [data, isScaled, targetServings, pricingRefreshTick]);
 
   // Sync active user's existing rating into editor whenever activeUser or data changes
   useEffect(() => {
@@ -147,10 +218,14 @@ export default function RecipeDetailPage() {
   };
 
   const handleAddToCurrentWeek = async () => {
-    if (!data) return;
+    if (!data || !targetServingsParsed.valid || targetServingsParsed.value === null) return;
     const week = getMondayIso(0);
     const planRes = await fetch(`/api/meal-plans?week=${week}`, { cache: "no-store" });
     const planJson = await planRes.json();
+    const servingsOverride =
+      targetServingsParsed.value !== data.recipe.servings
+        ? targetServingsParsed.value
+        : null;
     const res = await fetch(`/api/meal-plans/${planJson.plan.id}/entries`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -158,11 +233,69 @@ export default function RecipeDetailPage() {
         recipeId: data.recipe.id,
         dayOfWeek: 0,
         mealSlot: "dinner",
+        servingsOverride,
       }),
     });
     if (res.ok) {
-      notify(`Added "${data.recipe.title}" to this week's plan`);
+      notify(
+        servingsOverride
+          ? `Added "${data.recipe.title}" (${servingsOverride} servings) to this week's plan`
+          : `Added "${data.recipe.title}" to this week's plan`
+      );
       router.push("/plan");
+    }
+  };
+
+  const handleSaveScaledRecipe = async () => {
+    if (!data || !targetServingsParsed.valid || targetServingsParsed.value === null) {
+      return;
+    }
+    const nextServings = targetServingsParsed.value;
+    if (nextServings === data.recipe.servings) return;
+
+    setSavingScaled(true);
+    try {
+      const scaled = scaleRecipeIngredients(
+        data.recipe.ingredients,
+        data.recipe.servings,
+        nextServings
+      );
+      const payloadIngredients = orderIngredientsBySection(scaled).map((ing) => ({
+        id: ing.id,
+        rawText: ing.rawText,
+        canonicalName: ing.canonicalNameFallback || null,
+        quantity: ing.quantity,
+        unit: ing.unit,
+        prepNote: ing.prepNote,
+        section: ing.section,
+        isOptional: ing.isOptional === 1,
+      }));
+
+      const res = await fetch(`/api/recipes/${data.recipe.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          servings: nextServings,
+          ingredients: payloadIngredients,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to save scaled recipe");
+
+      setData(json as RecipeDetailResponse);
+      setScaledPricing(null);
+      setTargetServingsInput(String(json.recipe.servings));
+      if (servingsQueryParam) {
+        router.replace(`/recipes/${data.recipe.id}`);
+      }
+      notify(`Saved "${data.recipe.title}" as ${nextServings} servings`);
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : "Failed to save scaled recipe",
+        "error"
+      );
+    } finally {
+      setSavingScaled(false);
     }
   };
 
@@ -215,6 +348,7 @@ export default function RecipeDetailPage() {
 
       setData(json as RecipeDetailResponse);
       setIsEditingIngredients(false);
+      setPricingRefreshTick((t) => t + 1);
       notify("Saved ingredient sections");
     } catch (err) {
       notify(
@@ -226,6 +360,18 @@ export default function RecipeDetailPage() {
     }
   };
 
+  const displayedIngredients = useMemo(() => {
+    if (!data) return [];
+    if (!isScaled || isEditingIngredients) {
+      return data.recipe.ingredients;
+    }
+    return scaleRecipeIngredients(
+      data.recipe.ingredients,
+      data.recipe.servings,
+      targetServings
+    );
+  }, [data, isScaled, isEditingIngredients, targetServings]);
+
   if (!data) {
     return (
       <div className="py-10 text-center text-sm text-[var(--text-secondary)]">
@@ -235,7 +381,11 @@ export default function RecipeDetailPage() {
   }
 
   const { recipe } = data;
-  const { pricing, ratings } = recipe;
+  const pricing =
+    isScaled && scaledPricing?.servings === targetServings
+      ? scaledPricing.pricing
+      : recipe.pricing;
+  const { ratings } = recipe;
 
   return (
     <div className="space-y-4">
@@ -260,7 +410,7 @@ export default function RecipeDetailPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)]">
-          <span>{recipe.servings} servings</span>
+          <span>{recipe.servings} servings (base)</span>
           {(recipe.prepTimeMinutes || recipe.cookTimeMinutes) && (
             <span className="inline-flex items-center gap-1">
               <Clock className="h-3.5 w-3.5" />
@@ -274,6 +424,51 @@ export default function RecipeDetailPage() {
             >
               <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
               Household {ratings.averageStars} ({ratings.ratingCount})
+            </span>
+          )}
+        </div>
+
+        {/* Interactive Serving Scaler */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/60 px-3 py-2">
+          <div className="flex items-center gap-2.5">
+            <label
+              htmlFor="recipe-detail-servings"
+              className="text-xs font-semibold text-[var(--text-secondary)]"
+            >
+              Scale Servings
+            </label>
+            <QuantityStepper
+              id="recipe-detail-servings"
+              value={targetServingsInput}
+              onValueChange={setTargetServingsInput}
+              min={1}
+              ariaLabel="Servings"
+              disabled={isEditingIngredients}
+              data-testid="recipe-detail-servings-stepper"
+              className="w-28 bg-[var(--bg-surface)]"
+            />
+          </div>
+          {isScaled ? (
+            <div className="flex items-center gap-2 text-xs">
+              <span
+                data-testid="scaled-servings-indicator"
+                className="rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
+              >
+                Scaled {recipe.servings} → {targetServings} (
+                {Number((targetServings / recipe.servings).toFixed(2))}×)
+              </span>
+              <button
+                type="button"
+                onClick={() => setTargetServingsInput(String(recipe.servings))}
+                data-testid="reset-servings-btn"
+                className="font-semibold text-[var(--text-secondary)] underline hover:text-[var(--text-primary)]"
+              >
+                Reset
+              </button>
+            </div>
+          ) : (
+            <span className="text-xs text-[var(--text-secondary)]">
+              Adjust to scale ingredients live
             </span>
           )}
         </div>
@@ -324,22 +519,48 @@ export default function RecipeDetailPage() {
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={handleAddToCurrentWeek}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-700"
-        >
-          <CalendarPlus className="h-4 w-4" />
-          Add to This Week&apos;s Plan
-        </button>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <button
+            type="button"
+            onClick={handleAddToCurrentWeek}
+            disabled={!targetServingsParsed.valid}
+            data-testid="add-recipe-to-plan-btn"
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            <CalendarPlus className="h-4 w-4" />
+            {isScaled
+              ? `Add to This Week's Plan (${targetServings} servings)`
+              : "Add to This Week's Plan"}
+          </button>
+          {isScaled && !isEditingIngredients && (
+            <button
+              type="button"
+              onClick={handleSaveScaledRecipe}
+              disabled={savingScaled || !targetServingsParsed.valid}
+              data-testid="save-scaled-recipe-btn"
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-600/40 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 dark:bg-emerald-950/50 dark:text-emerald-200 dark:hover:bg-emerald-950/80"
+            >
+              {savingScaled
+                ? "Saving..."
+                : `Save as ${targetServings}-Serving Recipe`}
+            </button>
+          )}
+        </div>
       </section>
 
       {/* Ingredients */}
       <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-            Ingredients
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+              Ingredients
+            </h2>
+            {isScaled && !isEditingIngredients && (
+              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
+                For {targetServings} servings
+              </span>
+            )}
+          </div>
           {!isEditingIngredients && (
             <button
               type="button"
@@ -381,13 +602,16 @@ export default function RecipeDetailPage() {
           </div>
         ) : (
           (() => {
-            const groups = groupIngredientsBySection(recipe.ingredients);
+            const groups = groupIngredientsBySection(displayedIngredients);
             const hasSections = groups.some((g) => g.section !== null);
 
             if (!hasSections) {
               return (
-                <ul className="divide-y divide-[var(--border-subtle)] text-sm">
-                  {recipe.ingredients.map((ing) => (
+                <ul
+                  data-testid="recipe-ingredients-list"
+                  className="divide-y divide-[var(--border-subtle)] text-sm"
+                >
+                  {displayedIngredients.map((ing) => (
                     <li key={ing.id} className="py-2">
                       {ing.rawText}
                     </li>
@@ -397,7 +621,7 @@ export default function RecipeDetailPage() {
             }
 
             return (
-              <div className="space-y-3">
+              <div className="space-y-3" data-testid="recipe-ingredients-list">
                 {groups.map((group) => (
                   <div key={group.key || "__other"} className="space-y-1">
                     <h3
@@ -562,5 +786,19 @@ export default function RecipeDetailPage() {
         />
       )}
     </div>
+  );
+}
+
+export default function RecipeDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="py-10 text-center text-sm text-[var(--text-secondary)]">
+          Loading recipe...
+        </div>
+      }
+    >
+      <RecipeDetailContent />
+    </Suspense>
   );
 }
