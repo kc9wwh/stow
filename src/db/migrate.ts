@@ -111,6 +111,7 @@ const SCHEMA_STATEMENTS = [
     quantity REAL,
     unit TEXT,
     prep_note TEXT,
+    section TEXT,
     is_optional INTEGER NOT NULL DEFAULT 0,
     sort_order INTEGER NOT NULL DEFAULT 0
   );`,
@@ -244,6 +245,13 @@ export function runMigrations(sqlite: Database.Database): void {
       sqlite.exec(
         "ALTER TABLE shopping_list_items ADD COLUMN dismissed_at TEXT;"
       );
+    }
+
+    const recipeIngCols = sqlite
+      .prepare("PRAGMA table_info(recipe_ingredients)")
+      .all() as Array<{ name: string }>;
+    if (!recipeIngCols.some((c) => c.name === "section")) {
+      sqlite.exec("ALTER TABLE recipe_ingredients ADD COLUMN section TEXT;");
     }
 
     const tripItemCols = sqlite

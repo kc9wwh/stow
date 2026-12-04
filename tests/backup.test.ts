@@ -256,6 +256,57 @@ describe("Stow Backup & Restore", () => {
     expect(legacyRestored?.dismissedAt).toBeNull();
   });
 
+  it("preserves recipe ingredient sections and imports legacy backups missing section", () => {
+    const src = createTestDb();
+    seedDatabaseIfEmpty(src.db);
+
+    const recipe = src.db.select().from(schema.recipes).limit(1).get()!;
+    const firstIng = src.db
+      .select()
+      .from(schema.recipeIngredients)
+      .where(eq(schema.recipeIngredients.recipeId, recipe.id))
+      .limit(1)
+      .get()!;
+
+    src.db
+      .update(schema.recipeIngredients)
+      .set({ section: "For the Marinade" })
+      .where(eq(schema.recipeIngredients.id, firstIng.id))
+      .run();
+
+    const backup = exportStowBackup(src.db, {
+      includeUploads: false,
+      uploadsDir: src.uploadsDir,
+    });
+
+    const dst = createTestDb();
+    importStowBackup(dst.db, backup, { uploadsDir: dst.uploadsDir });
+
+    const restoredIng = dst.db
+      .select()
+      .from(schema.recipeIngredients)
+      .where(eq(schema.recipeIngredients.id, firstIng.id))
+      .get();
+    expect(restoredIng?.section).toBe("For the Marinade");
+
+    // Simulate legacy backup JSON without section field on recipeIngredients
+    const legacyBackup = structuredClone(backup) as unknown as {
+      data: { recipeIngredients: Array<Record<string, unknown>> };
+    };
+    for (const ing of legacyBackup.data.recipeIngredients) {
+      delete ing.section;
+    }
+
+    const legacyDst = createTestDb();
+    importStowBackup(legacyDst.db, legacyBackup, { uploadsDir: legacyDst.uploadsDir });
+    const legacyIng = legacyDst.db
+      .select()
+      .from(schema.recipeIngredients)
+      .where(eq(schema.recipeIngredients.id, firstIng.id))
+      .get();
+    expect(legacyIng?.section).toBeNull();
+  });
+
   it("preserves weighted grocery trip items and imports legacy trip items missing pricingBasis/unitPriceCents/weight", () => {
     const src = createTestDb();
     seedDatabaseIfEmpty(src.db);

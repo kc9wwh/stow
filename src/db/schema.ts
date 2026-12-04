@@ -157,6 +157,7 @@ export const recipeIngredients = sqliteTable(
     quantity: real("quantity"),
     unit: text("unit"),
     prepNote: text("prep_note"),
+    section: text("section"),
     isOptional: integer("is_optional").notNull().default(0),
     sortOrder: integer("sort_order").notNull().default(0),
   },

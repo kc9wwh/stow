@@ -1,23 +1,20 @@
 "use client";
 
 import React, { useState } from "react";
-import { Camera, FileText, Globe, PenLine, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { Camera, FileText, Globe, PenLine, Sparkles, X } from "lucide-react";
 import { fileToImageInput } from "@/lib/format";
-import { parseIngredientLine } from "@/lib/recipes/ingredient-parser";
+import { orderIngredientsBySection } from "@/lib/recipes/sections";
 import { parseNumericDraft } from "@/lib/numeric-input";
+import {
+  IngredientSectionEditor,
+  makeIngredientClientId,
+  type EditableRecipeIngredient,
+} from "@/components/recipes/IngredientSectionEditor";
 import { useApp } from "@/components/providers/AppProvider";
 import { NumericInput } from "@/components/ui/NumericInput";
 import { QuantityStepper } from "@/components/ui/QuantityStepper";
 
 type ImportTab = "photo" | "url" | "text" | "manual";
-
-interface EditableIngredient {
-  rawText: string;
-  canonicalName: string;
-  quantity: number | null;
-  unit: string | null;
-  prepNote: string | null;
-}
 
 interface DraftRecipe {
   title: string;
@@ -29,9 +26,31 @@ interface DraftRecipe {
   sourceUrl: string | null;
   imageBase64: string | null;
   imageMimeType: string | null;
-  ingredients: EditableIngredient[];
+  ingredients: EditableRecipeIngredient[];
   instructions: string[];
   tags: string[];
+}
+
+function toEditableIngredients(
+  items: Array<{
+    rawText: string;
+    canonicalName: string;
+    quantity?: number | null;
+    unit?: string | null;
+    prepNote?: string | null;
+    section?: string | null;
+  }>
+): EditableRecipeIngredient[] {
+  return items.map((ing) => ({
+    clientId: makeIngredientClientId(),
+    rawText: ing.rawText,
+    canonicalName: ing.canonicalName,
+    quantity: ing.quantity ?? null,
+    unit: ing.unit ?? null,
+    prepNote: ing.prepNote ?? null,
+    section: ing.section ?? null,
+    isOptional: false,
+  }));
 }
 
 export function RecipeImportModal({
@@ -55,7 +74,6 @@ export function RecipeImportModal({
   const [servingsInput, setServingsInput] = useState("4");
   const [prepTimeInput, setPrepTimeInput] = useState("");
   const [cookTimeInput, setCookTimeInput] = useState("");
-  const [newIngLine, setNewIngLine] = useState("");
 
   if (!open) return null;
 
@@ -103,7 +121,7 @@ export function RecipeImportModal({
         sourceUrl: null,
         imageBase64: images[0]?.base64 ?? null,
         imageMimeType: images[0]?.mimeType ?? null,
-        ingredients: json.recipe.ingredients,
+        ingredients: toEditableIngredients(json.recipe.ingredients),
         instructions: json.recipe.instructions,
         tags: json.recipe.tags ?? [],
       });
@@ -145,7 +163,7 @@ export function RecipeImportModal({
         sourceUrl: json.sourceUrl,
         imageBase64: null,
         imageMimeType: null,
-        ingredients: json.recipe.ingredients,
+        ingredients: toEditableIngredients(json.recipe.ingredients),
         instructions: json.recipe.instructions,
         tags: json.recipe.tags ?? [],
       });
@@ -180,7 +198,7 @@ export function RecipeImportModal({
         sourceUrl: null,
         imageBase64: null,
         imageMimeType: null,
-        ingredients: json.recipe.ingredients,
+        ingredients: toEditableIngredients(json.recipe.ingredients),
         instructions: json.recipe.instructions,
         tags: json.recipe.tags ?? [],
       });
@@ -205,35 +223,19 @@ export function RecipeImportModal({
       imageMimeType: null,
       ingredients: [
         {
+          clientId: makeIngredientClientId(),
           rawText: "1 lb chicken breast",
           canonicalName: "chicken breast",
           quantity: 1,
           unit: "lb",
           prepNote: null,
+          section: null,
+          isOptional: false,
         },
       ],
       instructions: ["Season ingredients and cook until done."],
       tags: ["homemade"],
     });
-  };
-
-  const handleAddIngredientToDraft = () => {
-    if (!draft || !newIngLine.trim()) return;
-    const parsed = parseIngredientLine(newIngLine);
-    setDraft({
-      ...draft,
-      ingredients: [
-        ...draft.ingredients,
-        {
-          rawText: parsed.rawText,
-          canonicalName: parsed.canonicalName,
-          quantity: parsed.quantity,
-          unit: parsed.unit,
-          prepNote: parsed.prepNote,
-        },
-      ],
-    });
-    setNewIngLine("");
   };
 
   const servingsParsed = parseNumericDraft(servingsInput, { mode: "integer", min: 1 });
@@ -247,7 +249,6 @@ export function RecipeImportModal({
     min: 0,
     allowEmpty: true,
   });
-
   const handleSaveRecipe = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanedInstructions = draft
@@ -277,11 +278,15 @@ export function RecipeImportModal({
 
     setSaving(true);
     try {
+      const orderedIngredients = orderIngredientsBySection(draft.ingredients).map(
+        ({ clientId: _clientId, ...rest }) => rest
+      );
       const res = await fetch("/api/recipes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...draft,
+          ingredients: orderedIngredients,
           title: draft.title.trim(),
           servings: servingsParsed.value,
           prepTimeMinutes: prepParsed.value,
@@ -516,73 +521,11 @@ export function RecipeImportModal({
             </div>
 
             {/* Ingredients */}
-            <div className="space-y-1.5">
-              <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                Ingredients ({draft.ingredients.length})
-              </div>
-              {draft.ingredients.map((ing, idx) => (
-                <div
-                  key={`${ing.rawText}-${idx}`}
-                  className="flex items-center gap-2 rounded-xl bg-[var(--bg-subtle)] px-2.5 py-1.5 text-xs"
-                >
-                  <input
-                    value={ing.rawText}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setDraft({
-                        ...draft,
-                        ingredients: draft.ingredients.map((row, rIdx) =>
-                          rIdx === idx ? { ...row, rawText: val } : row
-                        ),
-                      });
-                    }}
-                    className="min-w-0 flex-1 bg-transparent font-medium"
-                  />
-                  <input
-                    value={ing.canonicalName}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setDraft({
-                        ...draft,
-                        ingredients: draft.ingredients.map((row, rIdx) =>
-                          rIdx === idx ? { ...row, canonicalName: val } : row
-                        ),
-                      });
-                    }}
-                    title="Canonical ingredient name"
-                    className="w-28 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] text-[var(--text-secondary)]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraft({
-                        ...draft,
-                        ingredients: draft.ingredients.filter((_, rIdx) => rIdx !== idx),
-                      })
-                    }
-                    className="text-[var(--text-secondary)] hover:text-rose-600"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
-
-              <div className="flex gap-1.5">
-                <input
-                  value={newIngLine}
-                  onChange={(e) => setNewIngLine(e.target.value)}
-                  placeholder="Add ingredient (e.g. 2 tbsp butter)"
-                  className="min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddIngredientToDraft}
-                  className="rounded-xl bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
+            <IngredientSectionEditor
+              ingredients={draft.ingredients}
+              compact
+              onChange={(next) => setDraft({ ...draft, ingredients: next })}
+            />
 
             {/* Instructions */}
             <div>

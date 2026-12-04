@@ -8,12 +8,22 @@ import {
   CalendarPlus,
   Check,
   Clock,
+  Pencil,
   Star,
   Tag,
   ThumbsUp,
 } from "lucide-react";
 import { formatCents, getMondayIso } from "@/lib/format";
 import type { MealPlanPricingResult } from "@/lib/pricing/types";
+import {
+  groupIngredientsBySection,
+  orderIngredientsBySection,
+} from "@/lib/recipes/sections";
+import {
+  IngredientSectionEditor,
+  makeIngredientClientId,
+  type EditableRecipeIngredient,
+} from "@/components/recipes/IngredientSectionEditor";
 import { useApp } from "@/components/providers/AppProvider";
 import { QuickAddStoreItemModal } from "@/components/stores/QuickAddStoreItemModal";
 
@@ -44,6 +54,11 @@ interface RecipeDetailResponse {
       rawText: string;
       canonicalNameFallback: string;
       canonicalIngredientId: string | null;
+      quantity: number | null;
+      unit: string | null;
+      prepNote: string | null;
+      section: string | null;
+      isOptional: number;
     }>;
     pricing: MealPlanPricingResult;
     ratings: {
@@ -70,6 +85,12 @@ export default function RecipeDetailPage() {
     canonicalName: string;
     displayName: string;
   } | null>(null);
+
+  const [isEditingIngredients, setIsEditingIngredients] = useState(false);
+  const [editingIngredients, setEditingIngredients] = useState<
+    EditableRecipeIngredient[]
+  >([]);
+  const [savingIngredients, setSavingIngredients] = useState(false);
 
   const loadDetail = useCallback(async () => {
     const res = await fetch(`/api/recipes/${params.id}`, { cache: "no-store" });
@@ -142,6 +163,66 @@ export default function RecipeDetailPage() {
     if (res.ok) {
       notify(`Added "${data.recipe.title}" to this week's plan`);
       router.push("/plan");
+    }
+  };
+
+  const startEditingIngredients = () => {
+    if (!data) return;
+    setEditingIngredients(
+      data.recipe.ingredients.map((ing) => ({
+        clientId: makeIngredientClientId(),
+        id: ing.id,
+        rawText: ing.rawText,
+        canonicalName: ing.canonicalNameFallback,
+        quantity: ing.quantity,
+        unit: ing.unit,
+        prepNote: ing.prepNote,
+        section: ing.section,
+        isOptional: ing.isOptional === 1,
+      }))
+    );
+    setIsEditingIngredients(true);
+  };
+
+  const handleSaveIngredients = async () => {
+    if (!data) return;
+    const valid = editingIngredients.filter((ing) => ing.rawText.trim().length > 0);
+    if (valid.length === 0) {
+      notify("Recipe must have at least one ingredient", "error");
+      return;
+    }
+
+    setSavingIngredients(true);
+    try {
+      const ordered = orderIngredientsBySection(valid).map((ing) => ({
+        id: ing.id,
+        rawText: ing.rawText.trim(),
+        canonicalName: ing.canonicalName.trim() || null,
+        quantity: ing.quantity,
+        unit: ing.unit,
+        prepNote: ing.prepNote,
+        section: ing.section,
+        isOptional: ing.isOptional,
+      }));
+
+      const res = await fetch(`/api/recipes/${data.recipe.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ingredients: ordered }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to update ingredients");
+
+      setData(json as RecipeDetailResponse);
+      setIsEditingIngredients(false);
+      notify("Saved ingredient sections");
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : "Failed to save ingredients",
+        "error"
+      );
+    } finally {
+      setSavingIngredients(false);
     }
   };
 
@@ -254,17 +335,90 @@ export default function RecipeDetailPage() {
       </section>
 
       {/* Ingredients */}
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
-        <h2 className="mb-2.5 text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-          Ingredients
-        </h2>
-        <ul className="divide-y divide-[var(--border-subtle)] text-sm">
-          {recipe.ingredients.map((ing) => (
-            <li key={ing.id} className="py-2">
-              {ing.rawText}
-            </li>
-          ))}
-        </ul>
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+            Ingredients
+          </h2>
+          {!isEditingIngredients && (
+            <button
+              type="button"
+              onClick={startEditingIngredients}
+              data-testid="edit-ingredients-btn"
+              className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <Pencil className="h-3 w-3" />
+              Edit / Organize
+            </button>
+          )}
+        </div>
+
+        {isEditingIngredients ? (
+          <div className="space-y-3">
+            <IngredientSectionEditor
+              ingredients={editingIngredients}
+              onChange={setEditingIngredients}
+            />
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setIsEditingIngredients(false)}
+                disabled={savingIngredients}
+                className="rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveIngredients}
+                disabled={savingIngredients}
+                data-testid="save-ingredients-btn"
+                className="rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {savingIngredients ? "Saving..." : "Save Changes"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          (() => {
+            const groups = groupIngredientsBySection(recipe.ingredients);
+            const hasSections = groups.some((g) => g.section !== null);
+
+            if (!hasSections) {
+              return (
+                <ul className="divide-y divide-[var(--border-subtle)] text-sm">
+                  {recipe.ingredients.map((ing) => (
+                    <li key={ing.id} className="py-2">
+                      {ing.rawText}
+                    </li>
+                  ))}
+                </ul>
+              );
+            }
+
+            return (
+              <div className="space-y-3">
+                {groups.map((group) => (
+                  <div key={group.key || "__other"} className="space-y-1">
+                    <h3
+                      data-testid="ingredient-section-heading"
+                      className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300"
+                    >
+                      {group.section ?? "Other Ingredients"}
+                    </h3>
+                    <ul className="divide-y divide-[var(--border-subtle)] rounded-xl bg-[var(--bg-subtle)]/50 px-3 text-sm">
+                      {group.items.map(({ item: ing }) => (
+                        <li key={ing.id} className="py-2">
+                          {ing.rawText}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            );
+          })()
+        )}
       </section>
 
       {/* Instructions */}

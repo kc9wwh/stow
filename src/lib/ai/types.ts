@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeSectionName } from "@/lib/recipes/sections";
 
 export interface ImageInput {
   base64: string;
@@ -174,6 +175,11 @@ export const ExtractedIngredientSchema = z.object({
     .nullable()
     .optional()
     .transform((v) => (v && v.trim() ? v.trim() : null)),
+  section: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => normalizeSectionName(v)),
 });
 
 export const ExtractedRecipeResultSchema = z.object({

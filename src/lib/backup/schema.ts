@@ -112,6 +112,7 @@ export const BackupRecipeIngredientSchema = z.object({
   quantity: z.number().nullable().default(null),
   unit: z.string().nullable().default(null),
   prepNote: z.string().nullable().default(null),
+  section: z.string().nullable().default(null),
   isOptional: z.number().int().default(0),
   sortOrder: z.number().int().default(0),
 });
