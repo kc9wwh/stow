@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, Plus, Search, ShoppingCart, Sparkles, X } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { PantryScannerModal } from "@/components/pantry/PantryScannerModal";
@@ -44,6 +44,8 @@ export default function PantryPage() {
   const [newLocation, setNewLocation] = useState<PantryLocation>("pantry");
   const [addingItem, setAddingItem] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [addingToShopIds, setAddingToShopIds] = useState<Record<string, boolean>>({});
+  const inFlightAddIdsRef = useRef<Set<string>>(new Set());
 
   const loadPantry = useCallback(async () => {
     const res = await fetch("/api/pantry", { cache: "no-store" });
@@ -150,20 +152,45 @@ export default function PantryPage() {
   };
 
   const handleAddToShopList = async (item: PantryItemRow) => {
-    const res = await fetch("/api/shopping-list", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "add_item",
-        source: "pantry_low",
-        canonicalIngredientId: item.canonicalIngredientId,
-        displayName: item.displayName,
-        requiredQtySummary: "Pantry restock",
-        packagesToBuy: 1,
-      }),
-    });
-    if (res.ok) {
-      notify(`Added ${item.displayName} to shopping list`);
+    if (inFlightAddIdsRef.current.has(item.id)) return;
+    inFlightAddIdsRef.current.add(item.id);
+    setAddingToShopIds((prev) => ({ ...prev, [item.id]: true }));
+    try {
+      const isInStock = item.status === "in_stock";
+      const res = await fetch("/api/shopping-list", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "add_item",
+          source: isInStock ? "manual" : "pantry_low",
+          canonicalIngredientId: item.canonicalIngredientId,
+          displayName: item.displayName,
+          requiredQtySummary: isInStock ? "Added from pantry" : "Pantry restock",
+          packagesToBuy: 1,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || "Failed to add item to grocery list");
+      }
+      notify(
+        json.alreadyOnList
+          ? `${item.displayName} is already on your grocery list`
+          : `Added ${item.displayName} to grocery list`,
+        json.alreadyOnList ? "info" : "success"
+      );
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : "Failed to add item to grocery list",
+        "error"
+      );
+    } finally {
+      inFlightAddIdsRef.current.delete(item.id);
+      setAddingToShopIds((prev) => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
     }
   };
 
@@ -367,40 +394,54 @@ export default function PantryPage() {
                   </div>
                 </div>
 
-                {/* 3-State Segmented Control */}
-                <div className="inline-flex rounded-xl bg-[var(--bg-subtle)] p-1 text-xs font-semibold">
+                <div className="flex items-center gap-1.5">
+                  {/* 3-State Segmented Control */}
+                  <div className="inline-flex rounded-xl bg-[var(--bg-subtle)] p-1 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => handleSetStatus(item, "in_stock")}
+                      className={`rounded-lg px-2.5 py-1 transition ${
+                        item.status === "in_stock"
+                          ? "bg-emerald-600 text-white shadow-xs"
+                          : "text-[var(--text-secondary)]"
+                      }`}
+                    >
+                      In Stock
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSetStatus(item, "running_low")}
+                      className={`rounded-lg px-2.5 py-1 transition ${
+                        item.status === "running_low"
+                          ? "bg-amber-500 text-white shadow-xs"
+                          : "text-[var(--text-secondary)]"
+                      }`}
+                    >
+                      Low
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSetStatus(item, "out_of_stock")}
+                      className={`rounded-lg px-2.5 py-1 transition ${
+                        item.status === "out_of_stock"
+                          ? "bg-rose-600 text-white shadow-xs"
+                          : "text-[var(--text-secondary)]"
+                      }`}
+                    >
+                      Out
+                    </button>
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => handleSetStatus(item, "in_stock")}
-                    className={`rounded-lg px-2.5 py-1 transition ${
-                      item.status === "in_stock"
-                        ? "bg-emerald-600 text-white shadow-xs"
-                        : "text-[var(--text-secondary)]"
-                    }`}
+                    onClick={() => handleAddToShopList(item)}
+                    disabled={Boolean(addingToShopIds[item.id])}
+                    aria-label={`Add ${item.displayName} to grocery list`}
+                    title={`Add ${item.displayName} to grocery list`}
+                    data-testid={`pantry-quick-add-${item.canonicalName}`}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-emerald-500/40 bg-emerald-50 text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950/80"
                   >
-                    In Stock
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSetStatus(item, "running_low")}
-                    className={`rounded-lg px-2.5 py-1 transition ${
-                      item.status === "running_low"
-                        ? "bg-amber-500 text-white shadow-xs"
-                        : "text-[var(--text-secondary)]"
-                    }`}
-                  >
-                    Low
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSetStatus(item, "out_of_stock")}
-                    className={`rounded-lg px-2.5 py-1 transition ${
-                      item.status === "out_of_stock"
-                        ? "bg-rose-600 text-white shadow-xs"
-                        : "text-[var(--text-secondary)]"
-                    }`}
-                  >
-                    Out
+                    <Plus className="h-4 w-4" />
                   </button>
                 </div>
               </div>
@@ -415,7 +456,8 @@ export default function PantryPage() {
                   <button
                     type="button"
                     onClick={() => handleAddToShopList(item)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-200 dark:bg-amber-950/60 dark:text-amber-200"
+                    disabled={Boolean(addingToShopIds[item.id])}
+                    className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-200 disabled:opacity-50 dark:bg-amber-950/60 dark:text-amber-200"
                   >
                     <ShoppingCart className="h-3 w-3" />
                     Add to List
