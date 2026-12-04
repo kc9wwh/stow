@@ -5,6 +5,7 @@ import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3"
 import * as schema from "./schema";
 import { runMigrations } from "./migrate";
 import { seedDatabaseIfEmpty } from "./seed";
+import { reconcileRecipesAndPantryWithCatalog } from "@/lib/stores/importer";
 
 export function getDataDir(): string {
   return process.env.DATA_DIR
@@ -55,6 +56,7 @@ export function getDb(): BetterSQLite3Database<typeof schema> {
   if (!state.initialized) {
     state.initialized = true;
     seedDatabaseIfEmpty(state.db);
+    reconcileRecipesAndPantryWithCatalog(state.db);
   }
   return state.db;
 }
