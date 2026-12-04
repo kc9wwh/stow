@@ -15,8 +15,11 @@ import {
   Users,
 } from "lucide-react";
 import { formatCents } from "@/lib/format";
+import { normalizeUnit } from "@/lib/pricing/units";
+import { getCatalogPricePerLbCents } from "@/lib/receipts/pricing";
 import { useApp } from "@/components/providers/AppProvider";
 import { BackupRestoreCard } from "@/components/settings/BackupRestoreCard";
+import { NumericInput } from "@/components/ui/NumericInput";
 
 interface StoreAisle {
   id: string;
@@ -32,6 +35,8 @@ interface StoreItemRow {
   displayName: string;
   productName: string;
   packageLabel: string;
+  packageQty: number;
+  packageUnit: string;
   priceCents: number;
   receiptAliases: string[];
 }
@@ -124,14 +129,27 @@ export default function SettingsPage() {
     notify(`Updated ${aisle.name} aisle label`);
   };
 
-  const updateCatalogPrice = async (itemId: string, dollarsStr: string) => {
+  const updateCatalogPrice = async (itemId: string, cents: number) => {
     if (!activeStore) return;
-    const cents = Math.round(Number(dollarsStr) * 100);
     if (!Number.isFinite(cents) || cents < 0) return;
     const res = await fetch(`/api/stores/${activeStore.id}/items/${itemId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ priceCents: cents }),
+    });
+    if (res.ok) {
+      notify("Updated store item price");
+      await loadStores();
+    }
+  };
+
+  const updateCatalogPerLbPrice = async (itemId: string, cents: number) => {
+    if (!activeStore) return;
+    if (!Number.isFinite(cents) || cents < 0) return;
+    const res = await fetch(`/api/stores/${activeStore.id}/items/${itemId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pricePerLbCents: cents }),
     });
     if (res.ok) {
       notify("Updated store item price");
@@ -361,40 +379,55 @@ export default function SettingsPage() {
           </div>
 
           <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
-            {filteredItems.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-2 rounded-xl bg-[var(--bg-subtle)] px-3 py-2 text-xs"
-              >
-                <div className="min-w-0">
-                  <div className="truncate font-semibold">{item.productName}</div>
-                  <div className="text-[11px] text-[var(--text-secondary)]">
-                    {item.packageLabel}
-                    {item.receiptAliases.length > 0
-                      ? ` · Aliases: ${item.receiptAliases.join(", ")}`
-                      : ""}
+            {filteredItems.map((item) => {
+              const isLbPack = normalizeUnit(item.packageUnit) === "lb";
+              const perLbCents = isLbPack
+                ? getCatalogPricePerLbCents(
+                    item.priceCents,
+                    item.packageQty,
+                    item.packageUnit
+                  )
+                : null;
+              return (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-2 rounded-xl bg-[var(--bg-subtle)] px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold">{item.productName}</div>
+                    <div className="text-[11px] text-[var(--text-secondary)]">
+                      {item.packageLabel}
+                      {perLbCents !== null ? ` · ${formatCents(perLbCents)}/lb` : ""}
+                      {item.receiptAliases.length > 0
+                        ? ` · Aliases: ${item.receiptAliases.join(", ")}`
+                        : ""}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {isLbPack && item.packageQty !== 1 && perLbCents !== null && (
+                      <div className="flex items-center gap-1">
+                        <CatalogPriceInput
+                          key={`perlb-${item.id}-${item.priceCents}`}
+                          ariaLabel={`Price per lb for ${item.productName}`}
+                          priceCents={perLbCents}
+                          onCommitCents={(cents) => updateCatalogPerLbPrice(item.id, cents)}
+                        />
+                        <span className="text-[11px] text-[var(--text-secondary)]">/lb</span>
+                      </div>
+                    )}
+                    <span className="font-bold tabular-nums">
+                      {formatCents(item.priceCents)}
+                    </span>
+                    <CatalogPriceInput
+                      key={`pack-${item.id}-${item.priceCents}`}
+                      ariaLabel={`Price for ${item.productName}`}
+                      priceCents={item.priceCents}
+                      onCommitCents={(cents) => updateCatalogPrice(item.id, cents)}
+                    />
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold tabular-nums">
-                    {formatCents(item.priceCents)}
-                  </span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    defaultValue={(item.priceCents / 100).toFixed(2)}
-                    onBlur={(e) => {
-                      const next = Math.round(Number(e.target.value) * 100);
-                      if (next !== item.priceCents) {
-                        updateCatalogPrice(item.id, e.target.value);
-                      }
-                    }}
-                    aria-label={`Price for ${item.productName}`}
-                    className="w-16 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-right text-xs tabular-nums"
-                  />
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>
@@ -593,5 +626,42 @@ export default function SettingsPage() {
         )}
       </section>
     </div>
+  );
+}
+
+function CatalogPriceInput({
+  ariaLabel,
+  priceCents,
+  onCommitCents,
+}: {
+  ariaLabel: string;
+  priceCents: number;
+  onCommitCents: (cents: number) => void;
+}) {
+  const persisted = (priceCents / 100).toFixed(2);
+  const [draft, setDraft] = useState(persisted);
+
+  useEffect(() => {
+    setDraft(persisted);
+  }, [persisted]);
+
+  return (
+    <NumericInput
+      mode="decimal"
+      min={0}
+      formatDecimals={2}
+      value={draft}
+      onValueChange={setDraft}
+      revertOnInvalidBlur={persisted}
+      onCommitValue={(val) => {
+        if (val === null) return;
+        const nextCents = Math.round(val * 100);
+        if (nextCents !== priceCents) {
+          onCommitCents(nextCents);
+        }
+      }}
+      aria-label={ariaLabel}
+      className="w-20 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-right text-xs tabular-nums"
+    />
   );
 }

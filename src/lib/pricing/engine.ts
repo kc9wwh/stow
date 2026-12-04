@@ -1,6 +1,7 @@
 import {
   isFreeIngredient,
   matchCanonicalIngredient,
+  matchPantryCanonicalByName,
   type CanonicalMatchCandidate,
 } from "@/lib/recipes/canonical-matcher";
 import { convertQuantity, formatQty, normalizeUnit } from "./units";
@@ -29,6 +30,18 @@ interface PooledDemand {
   gramsPerEach?: number | null;
   demands: Array<{ qty: number | null; unit: string; rawText: string }>;
   mealsUsing: Set<string>;
+  sourceCanonicalIds: Set<string>;
+  sourceNames: Set<string>;
+}
+
+const PANTRY_STATUS_RANK: Record<PantryStatus, number> = {
+  out_of_stock: 0,
+  running_low: 1,
+  in_stock: 2,
+};
+
+function higherPantryStatus(a: PantryStatus, b: PantryStatus): PantryStatus {
+  return PANTRY_STATUS_RANK[a] >= PANTRY_STATUS_RANK[b] ? a : b;
 }
 
 function normalizeName(value: string): string {
@@ -99,10 +112,65 @@ export function calculateMealPlanPricing(params: {
     hasStoreItem: storeItemByCanonicalId.has(c.id),
   }));
 
-  const pantryByCanonicalId = new Map<string, PantryStatus>();
+  const directPantryByCanonicalId = new Map<string, PantryStatus>();
   for (const p of pantryItems) {
-    pantryByCanonicalId.set(p.canonicalIngredientId, p.status);
+    const prev = directPantryByCanonicalId.get(p.canonicalIngredientId);
+    directPantryByCanonicalId.set(
+      p.canonicalIngredientId,
+      prev ? higherPantryStatus(prev, p.status) : p.status
+    );
   }
+
+  // Propagate stocked unpriced shadow pantry rows onto matching priced store canonical IDs
+  const effectivePantryByCanonicalId = new Map<string, PantryStatus>(directPantryByCanonicalId);
+  for (const [canonicalId, status] of directPantryByCanonicalId.entries()) {
+    if (status === "out_of_stock" || storeItemByCanonicalId.has(canonicalId)) {
+      continue;
+    }
+    const shadow = canonicalById.get(canonicalId);
+    if (!shadow) continue;
+
+    const smart =
+      matchCanonicalIngredient(shadow.canonicalName, matchCandidates) ??
+      matchCanonicalIngredient(shadow.displayName, matchCandidates);
+    if (smart && smart.hasStoreItem && smart.id !== canonicalId) {
+      const prev = effectivePantryByCanonicalId.get(smart.id);
+      effectivePantryByCanonicalId.set(
+        smart.id,
+        prev ? higherPantryStatus(prev, status) : status
+      );
+    }
+  }
+
+  // Precompute stocked pantry candidates for high-precision name fallback
+  const stockedPantryEntries: Array<{
+    candidate: CanonicalMatchCandidate;
+    status: PantryStatus;
+  }> = [];
+  for (const [canonicalId, status] of directPantryByCanonicalId.entries()) {
+    if (status !== "in_stock" && status !== "running_low") continue;
+    const canonical = canonicalById.get(canonicalId);
+    if (!canonical) continue;
+    stockedPantryEntries.push({
+      candidate: {
+        id: canonical.id,
+        canonicalName: canonical.canonicalName,
+        displayName: canonical.displayName,
+        aliases: canonical.aliases ?? [],
+        hasStoreItem: storeItemByCanonicalId.has(canonical.id),
+      },
+      status,
+    });
+  }
+  stockedPantryEntries.sort((a, b) => {
+    const rankDiff = PANTRY_STATUS_RANK[b.status] - PANTRY_STATUS_RANK[a.status];
+    if (rankDiff !== 0) return rankDiff;
+    return Number(Boolean(b.candidate.hasStoreItem)) - Number(Boolean(a.candidate.hasStoreItem));
+  });
+  const stockedPantryCandidates = stockedPantryEntries.map((entry) => entry.candidate);
+  const stockedPantryStatusById = new Map(
+    stockedPantryEntries.map((entry) => [entry.candidate.id, entry.status])
+  );
 
   const pooledMap = new Map<string, PooledDemand>();
   let totalServings = 0;
@@ -120,8 +188,9 @@ export function calculateMealPlanPricing(params: {
       if (ing.isOptional) continue;
       if (isFreeIngredient(ing.canonicalNameFallback || ing.rawText)) continue;
 
-      let matchedCanonical = ing.canonicalIngredientId
-        ? canonicalById.get(ing.canonicalIngredientId) ?? null
+      const originalCanonicalId = ing.canonicalIngredientId ?? null;
+      let matchedCanonical = originalCanonicalId
+        ? canonicalById.get(originalCanonicalId) ?? null
         : null;
 
       // If missing OR linked to an unpriced shadow canonical row, try smart matcher against priced store catalog
@@ -158,8 +227,21 @@ export function calculateMealPlanPricing(params: {
           gramsPerEach: matchedCanonical?.gramsPerEach ?? null,
           demands: [],
           mealsUsing: new Set<string>(),
+          sourceCanonicalIds: new Set<string>(),
+          sourceNames: new Set<string>(),
         };
         pooledMap.set(key, bucket);
+      }
+
+      if (originalCanonicalId) {
+        bucket.sourceCanonicalIds.add(originalCanonicalId);
+      }
+      if (matchedCanonical?.id) {
+        bucket.sourceCanonicalIds.add(matchedCanonical.id);
+      }
+      const sourceName = (ing.canonicalNameFallback || ing.rawText).trim();
+      if (sourceName) {
+        bucket.sourceNames.add(sourceName);
       }
 
       const scaledQty =
@@ -191,23 +273,59 @@ export function calculateMealPlanPricing(params: {
       ? storeItemByCanonicalId.get(bucket.canonicalId) ?? null
       : null;
 
-    const pantryStatus: PantryStatus = bucket.canonicalId
-      ? pantryByCanonicalId.get(bucket.canonicalId) ?? "out_of_stock"
-      : "out_of_stock";
+    let pantryStatus: PantryStatus = "out_of_stock";
+    let matchedPantryCanonicalId: string | null = null;
+
+    for (const cid of bucket.sourceCanonicalIds) {
+      const candidateStatus = effectivePantryByCanonicalId.get(cid);
+      if (
+        candidateStatus &&
+        candidateStatus !== "out_of_stock" &&
+        PANTRY_STATUS_RANK[candidateStatus] > PANTRY_STATUS_RANK[pantryStatus]
+      ) {
+        pantryStatus = candidateStatus;
+        matchedPantryCanonicalId = bucket.canonicalId ?? cid;
+      }
+    }
+
+    if (pantryStatus === "out_of_stock") {
+      const explicitlyOutOfStock = Boolean(
+        bucket.canonicalId && directPantryByCanonicalId.get(bucket.canonicalId) === "out_of_stock"
+      );
+      if (!explicitlyOutOfStock && stockedPantryCandidates.length > 0) {
+        const bucketCanonical = bucket.canonicalId ? canonicalById.get(bucket.canonicalId) : null;
+        const queryNames = [
+          bucket.canonicalName,
+          bucket.displayName,
+          ...(bucketCanonical?.aliases ?? []),
+          ...bucket.sourceNames,
+        ];
+        const fallback = matchPantryCanonicalByName(queryNames, stockedPantryCandidates);
+        if (fallback) {
+          pantryStatus = stockedPantryStatusById.get(fallback.id) ?? "out_of_stock";
+          matchedPantryCanonicalId = bucket.canonicalId ?? fallback.id;
+        }
+      }
+    }
+
+    const resolvedCanonicalId = bucket.canonicalId ?? matchedPantryCanonicalId;
+    const effectiveStoreItem =
+      storeItem ??
+      (resolvedCanonicalId ? storeItemByCanonicalId.get(resolvedCanonicalId) ?? null : null);
 
     // Sum total demand converted into storeItem.packageUnit (when storeItem exists)
     let neededInPkgUnit = 0;
     let conversionSucceeded = true;
     let usedFallbackDensity = false;
 
-    if (storeItem) {
+    if (effectiveStoreItem) {
       let anyQuantified = false;
       for (const d of bucket.demands) {
         if (d.qty === null || !Number.isFinite(d.qty) || d.qty <= 0) {
           continue;
         }
         anyQuantified = true;
-        const converted = convertQuantity(d.qty, d.unit, storeItem.packageUnit, {
+        const converted = convertQuantity(d.qty, d.unit, effectiveStoreItem.packageUnit, {
           gramsPerCup: bucket.gramsPerCup,
           gramsPerEach: bucket.gramsPerEach,
           category: bucket.category,
@@ -224,22 +342,24 @@ export function calculateMealPlanPricing(params: {
 
       if (!anyQuantified) {
         // E.g., "salt to taste"
-        neededInPkgUnit = storeItem.packageQty * 0.05;
+        neededInPkgUnit = effectiveStoreItem.packageQty * 0.05;
         conversionSucceeded = false;
       }
     }
 
-    const amortizedCents = storeItem
+    const amortizedCents = effectiveStoreItem
       ? conversionSucceeded
-        ? Math.round((neededInPkgUnit / storeItem.packageQty) * storeItem.priceCents)
-        : Math.round(storeItem.priceCents * 0.15)
+        ? Math.round(
+            (neededInPkgUnit / effectiveStoreItem.packageQty) * effectiveStoreItem.priceCents
+          )
+        : Math.round(effectiveStoreItem.priceCents * 0.15)
       : 0;
 
     amortizedTotalCents += amortizedCents;
 
-    if (pantryStatus === "in_stock" && bucket.canonicalId) {
+    if (pantryStatus === "in_stock" && resolvedCanonicalId) {
       pantryCoveredItems.push({
-        canonicalIngredientId: bucket.canonicalId,
+        canonicalIngredientId: resolvedCanonicalId,
         canonicalName: bucket.canonicalName,
         displayName: bucket.displayName,
         status: "in_stock",
@@ -250,25 +370,25 @@ export function calculateMealPlanPricing(params: {
       continue;
     }
 
-    if (pantryStatus === "running_low" && bucket.canonicalId) {
+    if (pantryStatus === "running_low" && resolvedCanonicalId) {
       runningLowItems.push({
-        canonicalIngredientId: bucket.canonicalId,
+        canonicalIngredientId: resolvedCanonicalId,
         canonicalName: bucket.canonicalName,
         displayName: bucket.displayName,
         requiredQtySummary,
-        storeItemId: storeItem?.id ?? null,
-        aisleId: storeItem?.aisleId ?? null,
-        packageLabel: storeItem?.packageLabel ?? null,
-        estimatedRestockCents: storeItem ? storeItem.priceCents : null,
+        storeItemId: effectiveStoreItem?.id ?? null,
+        aisleId: effectiveStoreItem?.aisleId ?? null,
+        packageLabel: effectiveStoreItem?.packageLabel ?? null,
+        estimatedRestockCents: effectiveStoreItem ? effectiveStoreItem.priceCents : null,
         mealsUsing,
       });
       continue;
     }
 
     // out_of_stock
-    if (!storeItem || !bucket.canonicalId) {
+    if (!effectiveStoreItem || !resolvedCanonicalId) {
       unpricedItems.push({
-        canonicalIngredientId: bucket.canonicalId,
+        canonicalIngredientId: resolvedCanonicalId,
         canonicalName: bucket.canonicalName,
         displayName: bucket.displayName,
         requiredQtySummary,
@@ -278,26 +398,26 @@ export function calculateMealPlanPricing(params: {
     }
 
     const packagesToBuy = conversionSucceeded
-      ? Math.max(1, Math.ceil(neededInPkgUnit / storeItem.packageQty - EPSILON))
+      ? Math.max(1, Math.ceil(neededInPkgUnit / effectiveStoreItem.packageQty - EPSILON))
       : 1;
 
-    const lineTotalCents = packagesToBuy * storeItem.priceCents;
+    const lineTotalCents = packagesToBuy * effectiveStoreItem.priceCents;
     estimatedCheckoutCents += lineTotalCents;
 
     itemsToBuy.push({
-      canonicalIngredientId: bucket.canonicalId,
+      canonicalIngredientId: resolvedCanonicalId,
       canonicalName: bucket.canonicalName,
       displayName: bucket.displayName,
-      storeItemId: storeItem.id,
-      aisleId: storeItem.aisleId,
-      aisleName: storeItem.aisleName ?? "General",
-      aisleNumber: storeItem.aisleNumber ?? null,
-      aisleSortOrder: storeItem.aisleSortOrder ?? 999,
-      productName: storeItem.productName,
-      packageLabel: storeItem.packageLabel,
-      packageQty: storeItem.packageQty,
-      packageUnit: storeItem.packageUnit,
-      unitPriceCents: storeItem.priceCents,
+      storeItemId: effectiveStoreItem.id,
+      aisleId: effectiveStoreItem.aisleId,
+      aisleName: effectiveStoreItem.aisleName ?? "General",
+      aisleNumber: effectiveStoreItem.aisleNumber ?? null,
+      aisleSortOrder: effectiveStoreItem.aisleSortOrder ?? 999,
+      productName: effectiveStoreItem.productName,
+      packageLabel: effectiveStoreItem.packageLabel,
+      packageQty: effectiveStoreItem.packageQty,
+      packageUnit: effectiveStoreItem.packageUnit,
+      unitPriceCents: effectiveStoreItem.priceCents,
       packagesToBuy,
       lineTotalCents,
       requiredQtySummary,

@@ -306,4 +306,92 @@ describe("Stow Backup & Restore", () => {
       .get();
     expect(legacyIng?.section).toBeNull();
   });
+
+  it("preserves weighted grocery trip items and imports legacy trip items missing pricingBasis/unitPriceCents/weight", () => {
+    const src = createTestDb();
+    seedDatabaseIfEmpty(src.db);
+
+    const store = src.db.select().from(schema.stores).limit(1).get()!;
+    const now = new Date().toISOString();
+    src.db
+      .insert(schema.groceryTrips)
+      .values({
+        id: "trip-weighted",
+        storeId: store.id,
+        tripDate: "2026-12-03",
+        actualTotalCents: 770,
+        entryMethod: "receipt_scan",
+        createdAt: now,
+      })
+      .run();
+
+    src.db
+      .insert(schema.groceryTripItems)
+      .values([
+        {
+          id: "gti-weighted",
+          tripId: "trip-weighted",
+          storeItemId: null,
+          rawReceiptLabel: "CHKN BRST BNLS LB",
+          quantity: 1,
+          priceCents: 770,
+          pricingBasis: "per_lb",
+          unitPriceCents: 329,
+          weight: 2.34,
+          priceUpdatedCatalog: 1,
+        },
+        {
+          id: "gti-unit",
+          tripId: "trip-weighted",
+          storeItemId: null,
+          rawReceiptLabel: "ONION YELLOW 3LB",
+          quantity: 1,
+          priceCents: 249,
+          pricingBasis: "unit",
+          unitPriceCents: 249,
+          weight: null,
+          priceUpdatedCatalog: 1,
+        },
+      ])
+      .run();
+
+    const backup = exportStowBackup(src.db, {
+      includeUploads: false,
+      uploadsDir: src.uploadsDir,
+    });
+
+    const dst = createTestDb();
+    importStowBackup(dst.db, backup, { uploadsDir: dst.uploadsDir });
+
+    const restoredWeighted = dst.db
+      .select()
+      .from(schema.groceryTripItems)
+      .where(eq(schema.groceryTripItems.id, "gti-weighted"))
+      .get();
+    expect(restoredWeighted?.pricingBasis).toBe("per_lb");
+    expect(restoredWeighted?.unitPriceCents).toBe(329);
+    expect(restoredWeighted?.weight).toBe(2.34);
+
+    // Simulate a legacy backup missing pricingBasis, unitPriceCents, and weight
+    const legacyBackup = structuredClone(backup) as unknown as {
+      data: { groceryTripItems: Array<Record<string, unknown>> };
+    };
+    for (const item of legacyBackup.data.groceryTripItems) {
+      delete item.pricingBasis;
+      delete item.unitPriceCents;
+      delete item.weight;
+    }
+
+    const legacyDst = createTestDb();
+    importStowBackup(legacyDst.db, legacyBackup, { uploadsDir: legacyDst.uploadsDir });
+
+    const legacyRestored = legacyDst.db
+      .select()
+      .from(schema.groceryTripItems)
+      .where(eq(schema.groceryTripItems.id, "gti-unit"))
+      .get();
+    expect(legacyRestored?.pricingBasis).toBe("unit");
+    expect(legacyRestored?.unitPriceCents).toBeNull();
+    expect(legacyRestored?.weight).toBeNull();
+  });
 });

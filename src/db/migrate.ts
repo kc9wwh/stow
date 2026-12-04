@@ -203,6 +203,9 @@ const SCHEMA_STATEMENTS = [
     raw_receipt_label TEXT NOT NULL,
     quantity REAL NOT NULL DEFAULT 1,
     price_cents INTEGER NOT NULL,
+    pricing_basis TEXT NOT NULL DEFAULT 'unit',
+    unit_price_cents INTEGER,
+    weight REAL,
     price_updated_catalog INTEGER NOT NULL DEFAULT 0
   );`,
   `CREATE INDEX IF NOT EXISTS grocery_trip_items_trip_idx ON grocery_trip_items(trip_id);`,
@@ -249,6 +252,25 @@ export function runMigrations(sqlite: Database.Database): void {
       .all() as Array<{ name: string }>;
     if (!recipeIngCols.some((c) => c.name === "section")) {
       sqlite.exec("ALTER TABLE recipe_ingredients ADD COLUMN section TEXT;");
+    }
+
+    const tripItemCols = sqlite
+      .prepare("PRAGMA table_info(grocery_trip_items)")
+      .all() as Array<{ name: string }>;
+    if (!tripItemCols.some((c) => c.name === "pricing_basis")) {
+      sqlite.exec(
+        "ALTER TABLE grocery_trip_items ADD COLUMN pricing_basis TEXT NOT NULL DEFAULT 'unit';"
+      );
+    }
+    if (!tripItemCols.some((c) => c.name === "unit_price_cents")) {
+      sqlite.exec(
+        "ALTER TABLE grocery_trip_items ADD COLUMN unit_price_cents INTEGER;"
+      );
+    }
+    if (!tripItemCols.some((c) => c.name === "weight")) {
+      sqlite.exec(
+        "ALTER TABLE grocery_trip_items ADD COLUMN weight REAL;"
+      );
     }
 
     sqlite.exec("COMMIT");

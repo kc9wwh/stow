@@ -56,6 +56,55 @@ function parseNonNegativeCents(val: unknown): number {
   return Math.round(num);
 }
 
+function parseOptionalNonNegativeCents(val: unknown): number | null {
+  if (val === null || val === undefined || val === "") return null;
+  const num = typeof val === "string" ? Number(val) : typeof val === "number" ? val : NaN;
+  if (!Number.isFinite(num) || num < 0) return null;
+  return Math.round(num);
+}
+
+function parseOptionalPositiveNumber(val: unknown): number | null {
+  if (val === null || val === undefined || val === "") return null;
+  const num = typeof val === "string" ? Number(val) : typeof val === "number" ? val : NaN;
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return num;
+}
+
+export function parsePricingBasis(val: unknown): "unit" | "per_lb" | "per_oz" {
+  if (typeof val !== "string") return "unit";
+  const normalized = val.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (
+    normalized === "per_lb" ||
+    normalized === "lb" ||
+    normalized === "lbs" ||
+    normalized === "pound" ||
+    normalized === "pounds" ||
+    normalized === "per_pound" ||
+    normalized === "$/lb" ||
+    normalized === "usd/lb"
+  ) {
+    return "per_lb";
+  }
+  if (
+    normalized === "per_oz" ||
+    normalized === "oz" ||
+    normalized === "ounce" ||
+    normalized === "ounces" ||
+    normalized === "per_ounce" ||
+    normalized === "$/oz" ||
+    normalized === "usd/oz"
+  ) {
+    return "per_oz";
+  }
+  return "unit";
+}
+
+export const ReceiptPricingBasisSchema = z
+  .preprocess(parsePricingBasis, z.enum(["unit", "per_lb", "per_oz"]))
+  .catch("unit");
+
+export type ReceiptPricingBasis = z.infer<typeof ReceiptPricingBasisSchema>;
+
 export const PantryLocationSchema = z
   .enum(["pantry", "fridge", "freezer", "spice_rack", "other"])
   .catch("pantry");
@@ -80,12 +129,23 @@ export const ReceiptLineItemSchema = z.object({
   rawLabel: z.string().min(1),
   quantity: z.coerce.number().positive().catch(1),
   priceCents: z.preprocess(parseNonNegativeCents, z.number().int().min(0)),
+  pricingBasis: ReceiptPricingBasisSchema.optional().default("unit"),
+  unitPriceCents: z
+    .preprocess(parseOptionalNonNegativeCents, z.number().int().min(0).nullable())
+    .optional()
+    .transform((v) => v ?? undefined),
+  weight: z
+    .preprocess(parseOptionalPositiveNumber, z.number().positive().nullable())
+    .optional()
+    .transform((v) => v ?? undefined),
   suggestedCanonicalName: z
     .string()
     .nullable()
     .optional()
     .transform((v) => v ?? undefined),
 });
+
+export type ReceiptLineItem = z.infer<typeof ReceiptLineItemSchema>;
 
 export const ReceiptScanResultSchema = z.object({
   storeName: z

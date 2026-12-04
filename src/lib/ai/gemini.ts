@@ -90,18 +90,36 @@ Return ONLY valid JSON matching:
 
     const prompt = `Extract grocery receipt details from the image(s).
 Convert all prices to integer USD cents (e.g. $3.49 -> 349). Ignore tax/subtotal summary lines inside lineItems.
+Always put the total line amount paid in "priceCents".
+Pricing rules per line item:
+- Use "pricingBasis": "per_lb" ONLY for variable-weight items sold/weighed by the pound (e.g. "2.34 lb @ $3.29/lb = $7.70"): set "weight": 2.34, "unitPriceCents": 329, "priceCents": 770, "quantity": 1.
+- Use "pricingBasis": "per_oz" ONLY for variable-weight items sold/weighed by the ounce: set "weight" to numeric ounces, "unitPriceCents" to cents per oz, "priceCents" to total line cents, "quantity": 1.
+- Use "pricingBasis": "unit" for standard packaged items AND fixed-weight bagged goods sold at a flat price (e.g. "ONION YELLOW 3LB $2.49" MUST use "pricingBasis": "unit" with "weight": null — do NOT mark fixed-weight bags as "per_lb").
+- For multi-quantity unit lines (e.g. "2 @ $1.89 = $3.78"), use "pricingBasis": "unit", "quantity": 2, "unitPriceCents": 189, "priceCents": 378, "weight": null.
 Catalog hints: ${hintsSnippet || "standard US grocery items"}
 Return ONLY valid JSON matching:
 {
   "storeName": "store name if visible",
   "tripDate": "YYYY-MM-DD",
-  "actualTotalCents": 1455,
+  "actualTotalCents": 1896,
   "lineItems": [
     {
-      "rawLabel": "exact abbreviated text on receipt",
+      "rawLabel": "KMPS HVY WHP 16Z",
       "quantity": 1,
-      "priceCents": 349,
-      "suggestedCanonicalName": "lowercase canonical ingredient guess, e.g. heavy cream"
+      "priceCents": 369,
+      "pricingBasis": "unit",
+      "unitPriceCents": 369,
+      "weight": null,
+      "suggestedCanonicalName": "heavy cream"
+    },
+    {
+      "rawLabel": "CHKN BRST BNLS LB",
+      "quantity": 1,
+      "priceCents": 770,
+      "pricingBasis": "per_lb",
+      "unitPriceCents": 329,
+      "weight": 2.34,
+      "suggestedCanonicalName": "chicken breast"
     }
   ]
 }`;

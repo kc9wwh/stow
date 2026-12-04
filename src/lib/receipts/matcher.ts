@@ -2,6 +2,8 @@ export interface CatalogMatchCandidate {
   storeItemId: string;
   productName: string;
   packageLabel: string;
+  packageQty: number;
+  packageUnit: string;
   priceCents: number;
   canonicalName: string;
   displayName: string;
@@ -13,6 +15,8 @@ export interface ReceiptLineMatchResult {
   matchedStoreItemId: string | null;
   matchedProductName: string | null;
   matchedPackageLabel: string | null;
+  matchedPackageQty: number | null;
+  matchedPackageUnit: string | null;
   currentPriceCents: number | null;
   matchConfidence: "exact_alias" | "high" | "medium" | "none";
 }
@@ -46,6 +50,8 @@ export function matchReceiptLineToCatalog(
         matchedStoreItemId: item.storeItemId,
         matchedProductName: item.productName,
         matchedPackageLabel: item.packageLabel,
+        matchedPackageQty: item.packageQty,
+        matchedPackageUnit: item.packageUnit,
         currentPriceCents: item.priceCents,
         matchConfidence: "exact_alias",
       };
@@ -103,6 +109,8 @@ export function matchReceiptLineToCatalog(
       matchedStoreItemId: bestItem.storeItemId,
       matchedProductName: bestItem.productName,
       matchedPackageLabel: bestItem.packageLabel,
+      matchedPackageQty: bestItem.packageQty,
+      matchedPackageUnit: bestItem.packageUnit,
       currentPriceCents: bestItem.priceCents,
       matchConfidence: bestScore >= 0.75 ? "high" : "medium",
     };
@@ -112,6 +120,8 @@ export function matchReceiptLineToCatalog(
     matchedStoreItemId: null,
     matchedProductName: null,
     matchedPackageLabel: null,
+    matchedPackageQty: null,
+    matchedPackageUnit: null,
     currentPriceCents: null,
     matchConfidence: "none",
   };

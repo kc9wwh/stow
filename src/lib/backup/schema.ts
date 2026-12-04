@@ -200,6 +200,9 @@ export const BackupGroceryTripItemSchema = z.object({
   rawReceiptLabel: z.string().min(1),
   quantity: z.number().default(1),
   priceCents: z.number().int().min(0),
+  pricingBasis: z.enum(["unit", "per_lb", "per_oz"]).default("unit"),
+  unitPriceCents: z.number().int().min(0).nullable().default(null),
+  weight: z.number().positive().nullable().default(null),
   priceUpdatedCatalog: z.number().int().default(0),
 });
 

@@ -3,7 +3,9 @@
 import React, { useEffect, useState } from "react";
 import { X, Tag } from "lucide-react";
 import { STORE_UNITS } from "@/lib/stores/schema";
+import { parseDollarsToCents, parseNumericDraft } from "@/lib/numeric-input";
 import { useApp } from "@/components/providers/AppProvider";
+import { NumericInput } from "@/components/ui/NumericInput";
 
 interface AisleOption {
   id: string;
@@ -51,14 +53,22 @@ export function QuickAddStoreItemModal({
 
   if (!open) return null;
 
+  const priceResult = parseDollarsToCents(priceDollars);
+  const qtyResult = parseNumericDraft(packageQty, { mode: "decimal", min: 0.01 });
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const qty = Number(packageQty);
-    const cents = Math.round(Number(priceDollars) * 100);
-    if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(cents) || cents < 0) {
+    if (
+      !qtyResult.valid ||
+      qtyResult.value === null ||
+      !priceResult.valid ||
+      priceResult.cents === null
+    ) {
       notify("Please enter a valid package quantity and price.", "error");
       return;
     }
+    const qty = qtyResult.value;
+    const cents = priceResult.cents;
 
     setSaving(true);
     try {
@@ -145,15 +155,19 @@ export function QuickAddStoreItemModal({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+              <label
+                htmlFor="quick-add-price"
+                className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+              >
                 Price (USD)
               </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
+              <NumericInput
+                id="quick-add-price"
+                mode="decimal"
+                min={0}
+                formatDecimals={2}
                 value={priceDollars}
-                onChange={(e) => setPriceDollars(e.target.value)}
+                onValueChange={setPriceDollars}
                 className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm tabular-nums"
                 required
               />
@@ -162,15 +176,18 @@ export function QuickAddStoreItemModal({
 
           <div className="grid grid-cols-3 gap-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+              <label
+                htmlFor="quick-add-pkg-qty"
+                className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+              >
                 Pkg Qty
               </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0.01"
+              <NumericInput
+                id="quick-add-pkg-qty"
+                mode="decimal"
+                min={0.01}
                 value={packageQty}
-                onChange={(e) => setPackageQty(e.target.value)}
+                onValueChange={setPackageQty}
                 className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm tabular-nums"
                 required
               />
@@ -215,7 +232,7 @@ export function QuickAddStoreItemModal({
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || !priceResult.valid || !qtyResult.valid}
               className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
             >
               {saving ? "Saving..." : "Save & Recalculate"}
