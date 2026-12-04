@@ -175,6 +175,8 @@ const SCHEMA_STATEMENTS = [
     is_checked INTEGER NOT NULL DEFAULT 0,
     checked_at TEXT,
     checked_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    is_dismissed INTEGER NOT NULL DEFAULT 0,
+    dismissed_at TEXT,
     updated_at TEXT NOT NULL
   );`,
   `CREATE INDEX IF NOT EXISTS shopping_list_items_list_idx ON shopping_list_items(shopping_list_id);`,
@@ -228,6 +230,16 @@ export function runMigrations(sqlite: Database.Database): void {
     if (!shopItemCols.some((c) => c.name === "is_unpriced")) {
       sqlite.exec(
         "ALTER TABLE shopping_list_items ADD COLUMN is_unpriced INTEGER NOT NULL DEFAULT 0;"
+      );
+    }
+    if (!shopItemCols.some((c) => c.name === "is_dismissed")) {
+      sqlite.exec(
+        "ALTER TABLE shopping_list_items ADD COLUMN is_dismissed INTEGER NOT NULL DEFAULT 0;"
+      );
+    }
+    if (!shopItemCols.some((c) => c.name === "dismissed_at")) {
+      sqlite.exec(
+        "ALTER TABLE shopping_list_items ADD COLUMN dismissed_at TEXT;"
       );
     }
 

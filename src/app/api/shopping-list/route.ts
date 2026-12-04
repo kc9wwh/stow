@@ -5,12 +5,11 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import {
   aisles,
-  mealPlans,
   shoppingListItems,
-  shoppingLists,
   storeItems,
 } from "@/db/schema";
 import {
+  getOrCreateActiveShoppingList,
   recomputeShoppingListTotal,
   syncShoppingListFromPlan,
 } from "@/lib/shopping/sync";
@@ -35,54 +34,10 @@ const PostShoppingListSchema = z.discriminatedUnion("action", [
   }),
 ]);
 
-function getOrCreateActiveList(db: ReturnType<typeof getDb>, storeId: string) {
-  let activeList = db
-    .select()
-    .from(shoppingLists)
-    .where(and(eq(shoppingLists.storeId, storeId), eq(shoppingLists.status, "active")))
-    .get();
-
-  if (!activeList) {
-    const now = new Date().toISOString();
-    const currentPlan = db
-      .select()
-      .from(mealPlans)
-      .where(eq(mealPlans.status, "active"))
-      .orderBy(asc(mealPlans.weekStartDate))
-      .limit(1)
-      .get();
-
-    const id = crypto.randomUUID();
-    db.insert(shoppingLists)
-      .values({
-        id,
-        mealPlanId: currentPlan?.id ?? null,
-        storeId,
-        status: "active",
-        estimatedCheckoutCents: 0,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
-
-    if (currentPlan) {
-      syncShoppingListFromPlan(db, currentPlan.id, storeId);
-    }
-
-    activeList = db
-      .select()
-      .from(shoppingLists)
-      .where(eq(shoppingLists.id, id))
-      .get()!;
-  }
-
-  return activeList;
-}
-
 export async function GET() {
   const db = getDb();
   const store = getActiveStore(db);
-  const activeList = getOrCreateActiveList(db, store.id);
+  const activeList = getOrCreateActiveShoppingList(db, store.id);
 
   const storeAisles = db
     .select()
@@ -96,7 +51,12 @@ export async function GET() {
   const items = db
     .select()
     .from(shoppingListItems)
-    .where(eq(shoppingListItems.shoppingListId, activeList.id))
+    .where(
+      and(
+        eq(shoppingListItems.shoppingListId, activeList.id),
+        eq(shoppingListItems.isDismissed, 0)
+      )
+    )
     .all()
     .map((item) => {
       const aisle = item.aisleId ? aisleMap.get(item.aisleId) : null;
@@ -140,7 +100,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, ...result });
     }
 
-    const activeList = getOrCreateActiveList(db, store.id);
+    const activeList = getOrCreateActiveShoppingList(db, store.id);
     const now = new Date().toISOString();
 
     let resolvedStoreItem = body.storeItemId
@@ -168,6 +128,7 @@ export async function POST(req: Request) {
 
     const duplicate = existingItems.find(
       (i) =>
+        i.isDismissed === 0 &&
         i.isChecked === 0 &&
         ((body.canonicalIngredientId &&
           i.canonicalIngredientId === body.canonicalIngredientId) ||
@@ -176,6 +137,18 @@ export async function POST(req: Request) {
 
     if (duplicate) {
       return NextResponse.json({ ok: true, item: duplicate, alreadyOnList: true });
+    }
+
+    // Clear any dismissed tombstone matching the item being manually re-added
+    const dismissedMatches = existingItems.filter(
+      (i) =>
+        i.isDismissed === 1 &&
+        ((body.canonicalIngredientId &&
+          i.canonicalIngredientId === body.canonicalIngredientId) ||
+          i.displayName.toLowerCase() === body.displayName.toLowerCase())
+    );
+    for (const tombstone of dismissedMatches) {
+      db.delete(shoppingListItems).where(eq(shoppingListItems.id, tombstone.id)).run();
     }
 
     const unitPriceCents = resolvedStoreItem?.priceCents ?? body.unitPriceCents;

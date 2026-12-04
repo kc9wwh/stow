@@ -113,7 +113,12 @@ export async function POST(
       const unpricedShop = tx
         .select()
         .from(shoppingListItems)
-        .where(eq(shoppingListItems.isUnpriced, 1))
+        .where(
+          and(
+            eq(shoppingListItems.isUnpriced, 1),
+            eq(shoppingListItems.isDismissed, 0)
+          )
+        )
         .all();
 
       for (const sItem of unpricedShop) {

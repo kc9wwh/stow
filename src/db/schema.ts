@@ -257,6 +257,8 @@ export const shoppingListItems = sqliteTable(
     checkedByUserId: text("checked_by_user_id").references(() => users.id, {
       onDelete: "set null",
     }),
+    isDismissed: integer("is_dismissed").notNull().default(0),
+    dismissedAt: text("dismissed_at"),
     updatedAt: text("updated_at").notNull(),
   },
   (table) => [index("shopping_list_items_list_idx").on(table.shoppingListId)]
