@@ -309,4 +309,43 @@ Instructions:
       page.getByTestId("ingredient-section-heading").filter({ hasText: "Assembly" })
     ).toBeVisible();
   });
+
+  test("10. Pantry quick-add (+) sends In Stock items to Grocery List as Manual and deduplicates repeat clicks", async ({
+    page,
+  }) => {
+    await page.goto("/pantry");
+
+    const butterRow = page.getByTestId("pantry-row-unsalted butter");
+    await expect(butterRow).toBeVisible();
+
+    const quickAddBtn = page.getByRole("button", {
+      name: "Add Unsalted Butter to grocery list",
+    });
+    await expect(quickAddBtn).toBeVisible();
+    await quickAddBtn.click();
+
+    await expect(page.getByText("Added Unsalted Butter to grocery list")).toBeVisible();
+    await expect(
+      butterRow.getByRole("button", { name: "In Stock", exact: true })
+    ).toHaveClass(/bg-emerald-600/);
+
+    // Repeat click deduplicates cleanly
+    await quickAddBtn.click();
+    await expect(
+      page.getByText("Unsalted Butter is already on your grocery list")
+    ).toBeVisible();
+
+    // Verify item appears on /shop with store pricing/aisle resolved and Manual badge
+    await page.goto("/shop");
+    const checkButterBtns = page.getByRole("button", {
+      name: "Check Unsalted Butter",
+    });
+    await expect(checkButterBtns).toHaveCount(1);
+    const butterShopRow = checkButterBtns.locator("..");
+    await expect(butterShopRow).toContainText("Unsalted Butter");
+    await expect(butterShopRow).toContainText("Manual");
+    await expect(butterShopRow).not.toContainText("Low");
+    await expect(butterShopRow).toContainText("1 × 1 lb pack · Added from pantry");
+    await expect(butterShopRow).toContainText("$4.49");
+  });
 });
