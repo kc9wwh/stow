@@ -384,4 +384,110 @@ Instructions:
       garamRow.getByRole("button", { name: "In Stock", exact: true })
     ).toHaveClass(/bg-emerald-600/);
   });
+
+  test("12. Recipe serving-size scaling across Import modal, Meal Plan, and Recipe cooking view", async ({
+    page,
+  }) => {
+    // 1. Import Modal: Scale ingredients (4 -> 2 halves) vs Fix label only (keeps original)
+    await page.goto("/recipes");
+    await page.getByTestId("open-recipe-import").click();
+    await page.getByRole("button", { name: "Social Text" }).click();
+
+    await page.locator("textarea").fill(`Teriyaki Beef Bowls
+Ingredients:
+1 lb flank steak
+2 tbsp soy sauce
+1 (15 oz) can baby corn
+
+Instructions:
+1. Sear flank steak and toss with soy sauce and baby corn.`);
+
+    await page.getByRole("button", { name: "Parse into Structured Recipe" }).click();
+    await expect(page.getByText("Review & Confirm Recipe")).toBeVisible();
+
+    const importServings = page.getByRole("textbox", { name: "Servings", exact: true });
+    await importServings.fill("2");
+
+    const ingInputs = page.locator('input[aria-label="Ingredient line"]');
+    await expect(ingInputs.nth(0)).toHaveValue("1/2 lb flank steak");
+    await expect(ingInputs.nth(1)).toHaveValue("1 tbsp soy sauce");
+    await expect(ingInputs.nth(2)).toHaveValue("1/2 (15 oz) can baby corn");
+
+    // Switching to "Fix label only" restores original unscaled quantities while changing servings
+    await page.getByTestId("import-servings-mode-relabel").click();
+    await expect(ingInputs.nth(0)).toHaveValue("1 lb flank steak");
+    await expect(ingInputs.nth(1)).toHaveValue("2 tbsp soy sauce");
+    await importServings.fill("6");
+    await expect(ingInputs.nth(0)).toHaveValue("1 lb flank steak");
+
+    // Switch back to "Scale ingredients" and save as 2 servings
+    await page.getByTestId("import-servings-mode-scale").click();
+    await importServings.fill("2");
+    await expect(ingInputs.nth(0)).toHaveValue("1/2 lb flank steak");
+    await page.getByTestId("confirm-save-recipe").click();
+    await expect(page.getByTestId("confirm-save-recipe")).toBeHidden();
+
+    // 2. Open saved 2-serving recipe, scale ephemerally to 4, then persist scaled amounts
+    await page.getByRole("link", { name: /Teriyaki Beef Bowls/i }).click();
+    await expect(page.getByTestId("recipe-ingredients-list")).toContainText(
+      "1/2 lb flank steak"
+    );
+
+    const detailServings = page
+      .getByTestId("recipe-detail-servings-stepper")
+      .getByRole("textbox");
+    await detailServings.fill("4");
+    await expect(page.getByTestId("scaled-servings-indicator")).toContainText("Scaled 2 → 4");
+    await expect(page.getByTestId("recipe-ingredients-list")).toContainText(
+      "1 lb flank steak"
+    );
+    await expect(page.getByTestId("recipe-ingredients-list")).toContainText(
+      "2 tbsp soy sauce"
+    );
+    await expect(page.getByTestId("recipe-ingredients-list")).toContainText(
+      "1 (15 oz) can baby corn"
+    );
+
+    await page.getByTestId("save-scaled-recipe-btn").click();
+    await expect(page.getByTestId("save-scaled-recipe-btn")).toBeHidden();
+    await page.reload();
+    await expect(page.getByText("4 servings (base)")).toBeVisible();
+    await expect(page.getByTestId("recipe-ingredients-list")).toContainText(
+      "1 lb flank steak"
+    );
+
+    // 3. Plan page Add Meal modal includes Servings stepper and links ?servings= into Recipe view
+    await page.goto("/plan");
+    await page.getByRole("button", { name: /^Add Meal$/i }).click();
+
+    const recipeSelect = page.locator("form select").first();
+    const rigatoniOption = await recipeSelect
+      .locator("option", { hasText: "One-Pot Italian Sausage Rigatoni" })
+      .getAttribute("value");
+    expect(rigatoniOption).toBeTruthy();
+    await recipeSelect.selectOption(rigatoniOption!);
+
+    const modalServings = page
+      .getByTestId("add-meal-servings-stepper")
+      .getByRole("textbox");
+    await expect(modalServings).toHaveValue("6");
+    await modalServings.fill("3");
+    await page.getByTestId("confirm-add-meal-btn").click();
+    await expect(page.getByTestId("confirm-add-meal-btn")).toBeHidden();
+
+    const rigatoniLink = page.getByRole("link", {
+      name: /One-Pot Italian Sausage Rigatoni/i,
+    });
+    await expect(rigatoniLink).toHaveAttribute("href", /servings=3$/);
+    await rigatoniLink.click();
+
+    await expect(page).toHaveURL(/\/recipes\/.+\?servings=3$/);
+    await expect(page.getByTestId("scaled-servings-indicator")).toContainText("Scaled 6 → 3");
+    await expect(page.getByTestId("recipe-ingredients-list")).toContainText(
+      "1/2 lb italian sausage"
+    );
+    await expect(page.getByTestId("recipe-ingredients-list")).toContainText(
+      "8 oz rigatoni"
+    );
+  });
 });

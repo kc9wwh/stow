@@ -65,7 +65,8 @@ export function getRecipeSummaryMetrics(
   recipeId: string,
   servings: number,
   title: string,
-  storeId: string
+  storeId: string,
+  servingsOverride?: number | null
 ) {
   const ings = db
     .select()
@@ -85,6 +86,8 @@ export function getRecipeSummaryMetrics(
         recipeId,
         recipeTitle: title,
         baseServings: servings,
+        servingsOverride:
+          servingsOverride && servingsOverride > 0 ? servingsOverride : null,
         ingredients: ings.map((i) => ({
           canonicalIngredientId: i.canonicalIngredientId,
           canonicalNameFallback: i.canonicalNameFallback,

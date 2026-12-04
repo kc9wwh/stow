@@ -32,10 +32,16 @@ const UpdateRecipeSchema = z.object({
 });
 
 export async function GET(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
+  const url = new URL(req.url);
+  const servingsParam = url.searchParams.get("servings");
+  const parsedServings = servingsParam ? Number(servingsParam) : NaN;
+  const servingsOverride =
+    Number.isInteger(parsedServings) && parsedServings > 0 ? parsedServings : null;
+
   const db = getDb();
   const store = getActiveStore(db);
 
@@ -51,7 +57,14 @@ export async function GET(
     .orderBy(asc(recipeIngredients.sortOrder))
     .all();
 
-  const metrics = getRecipeSummaryMetrics(db, recipe.id, recipe.servings, recipe.title, store.id);
+  const metrics = getRecipeSummaryMetrics(
+    db,
+    recipe.id,
+    recipe.servings,
+    recipe.title,
+    store.id,
+    servingsOverride
+  );
 
   return NextResponse.json({
     recipe: {

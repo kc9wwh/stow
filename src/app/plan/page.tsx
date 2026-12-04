@@ -18,9 +18,11 @@ import {
   Layers,
 } from "lucide-react";
 import { formatCents, formatShortDate, getMondayIso } from "@/lib/format";
+import { parseNumericDraft } from "@/lib/numeric-input";
 import type { MealPlanPricingResult } from "@/lib/pricing/types";
 import { useApp } from "@/components/providers/AppProvider";
 import { QuickAddStoreItemModal } from "@/components/stores/QuickAddStoreItemModal";
+import { QuantityStepper } from "@/components/ui/QuantityStepper";
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -70,6 +72,7 @@ export default function PlanPage() {
   const [selectedRecipeId, setSelectedRecipeId] = useState("");
   const [selectedDay, setSelectedDay] = useState(0);
   const [selectedSlot, setSelectedSlot] = useState<"breakfast" | "lunch" | "dinner" | "snack">("dinner");
+  const [selectedServingsInput, setSelectedServingsInput] = useState("4");
 
   const [quickPriceTarget, setQuickPriceTarget] = useState<{
     canonicalName: string;
@@ -103,8 +106,12 @@ export default function PlanPage() {
         const json = await res.json();
         const list = (json.recipes ?? []) as RecipeOption[];
         setRecipeOptions(list);
-        if (list.length > 0 && !selectedRecipeId) {
-          setSelectedRecipeId(list[0].id);
+        const chosen =
+          (selectedRecipeId && list.find((r) => r.id === selectedRecipeId)) ||
+          list[0];
+        if (chosen) {
+          setSelectedRecipeId(chosen.id);
+          setSelectedServingsInput(String(chosen.servings));
         }
       }
     } catch {
@@ -112,9 +119,21 @@ export default function PlanPage() {
     }
   };
 
+  const addServingsParsed = parseNumericDraft(selectedServingsInput, {
+    mode: "integer",
+    min: 1,
+  });
+  const selectedRecipeOption = recipeOptions.find((r) => r.id === selectedRecipeId);
+
   const handleAddMeal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!data || !selectedRecipeId) return;
+    if (!data || !selectedRecipeId || !addServingsParsed.valid || addServingsParsed.value === null) {
+      return;
+    }
+    const servingsOverride =
+      selectedRecipeOption && addServingsParsed.value !== selectedRecipeOption.servings
+        ? addServingsParsed.value
+        : null;
     const res = await fetch(`/api/meal-plans/${data.plan.id}/entries`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -122,6 +141,7 @@ export default function PlanPage() {
         recipeId: selectedRecipeId,
         dayOfWeek: selectedDay,
         mealSlot: selectedSlot,
+        servingsOverride,
       }),
     });
     if (res.ok) {
@@ -150,7 +170,9 @@ export default function PlanPage() {
     const res = await fetch(`/api/meal-plans/entries/${entry.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ servingsOverride: next }),
+      body: JSON.stringify({
+        servingsOverride: next === entry.recipe.servings ? null : next,
+      }),
     });
     if (res.ok) {
       await loadPlan();
@@ -440,7 +462,7 @@ export default function PlanPage() {
                       )}
                     </div>
                     <Link
-                      href={`/recipes/${entry.recipe.id}`}
+                      href={`/recipes/${entry.recipe.id}?servings=${effectiveServings}`}
                       className="mt-0.5 block truncate text-base font-bold hover:text-emerald-600 dark:hover:text-emerald-400"
                     >
                       {entry.recipe.title}
@@ -463,6 +485,7 @@ export default function PlanPage() {
                     <button
                       type="button"
                       onClick={() => handleChangeServings(entry, -1)}
+                      aria-label={`Decrease servings for ${entry.recipe.title}`}
                       className="h-6 w-6 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] font-bold"
                     >
                       -
@@ -473,10 +496,17 @@ export default function PlanPage() {
                     <button
                       type="button"
                       onClick={() => handleChangeServings(entry, 1)}
+                      aria-label={`Increase servings for ${entry.recipe.title}`}
                       className="h-6 w-6 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] font-bold"
                     >
                       +
                     </button>
+                    {entry.servingsOverride !== null &&
+                      entry.servingsOverride !== entry.recipe.servings && (
+                        <span className="text-[11px] text-[var(--text-secondary)]">
+                          (base {entry.recipe.servings})
+                        </span>
+                      )}
                   </div>
 
                   <button
@@ -597,7 +627,14 @@ export default function PlanPage() {
               </label>
               <select
                 value={selectedRecipeId}
-                onChange={(e) => setSelectedRecipeId(e.target.value)}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setSelectedRecipeId(nextId);
+                  const found = recipeOptions.find((r) => r.id === nextId);
+                  if (found) {
+                    setSelectedServingsInput(String(found.servings));
+                  }
+                }}
                 className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2.5 text-sm"
               >
                 {recipeOptions.map((r) => (
@@ -608,7 +645,7 @@ export default function PlanPage() {
               </select>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-2.5">
               <div>
                 <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
                   Day
@@ -644,7 +681,36 @@ export default function PlanPage() {
                   <option value="snack">Snack</option>
                 </select>
               </div>
+              <div>
+                <label
+                  htmlFor="add-meal-servings"
+                  className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                >
+                  Servings
+                </label>
+                <QuantityStepper
+                  id="add-meal-servings"
+                  value={selectedServingsInput}
+                  onValueChange={setSelectedServingsInput}
+                  min={1}
+                  ariaLabel="Servings"
+                  data-testid="add-meal-servings-stepper"
+                />
+              </div>
             </div>
+
+            {selectedRecipeOption &&
+              addServingsParsed.valid &&
+              addServingsParsed.value !== null &&
+              addServingsParsed.value !== selectedRecipeOption.servings && (
+                <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                  Scaled from {selectedRecipeOption.servings} default servings (
+                  {Number(
+                    (addServingsParsed.value / selectedRecipeOption.servings).toFixed(2)
+                  )}
+                  ×)
+                </p>
+              )}
 
             <div className="flex gap-2 pt-2">
               <button
@@ -656,7 +722,9 @@ export default function PlanPage() {
               </button>
               <button
                 type="submit"
-                className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+                disabled={!addServingsParsed.valid || !selectedRecipeId}
+                data-testid="confirm-add-meal-btn"
+                className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
               >
                 Add Meal
               </button>
