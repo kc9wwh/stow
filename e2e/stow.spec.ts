@@ -30,7 +30,7 @@ test.describe.serial("Stow v0.1 End-to-End Verification", () => {
     // Add Heavy Cream as In Stock in Fridge -> drops by $3.49
     await page.goto("/pantry");
     await page
-      .getByPlaceholder("Add staple or spice (e.g., Heavy Cream)...")
+      .getByPlaceholder("Search or add pantry item (e.g., Heavy Cream)...")
       .fill("Heavy Cream");
     await page.getByLabel("Location").selectOption("fridge");
     await page.getByLabel("Add pantry item").click();
@@ -310,7 +310,82 @@ Instructions:
     ).toBeVisible();
   });
 
-  test("10. Recipe serving-size scaling across Import modal, Meal Plan, and Recipe cooking view", async ({
+  test("10. Pantry quick-add (+) sends In Stock items to Grocery List as Manual and deduplicates repeat clicks", async ({
+    page,
+  }) => {
+    await page.goto("/pantry");
+
+    const butterRow = page.getByTestId("pantry-row-unsalted butter");
+    await expect(butterRow).toBeVisible();
+
+    const quickAddBtn = page.getByRole("button", {
+      name: "Add Unsalted Butter to grocery list",
+    });
+    await expect(quickAddBtn).toBeVisible();
+    await quickAddBtn.click();
+
+    await expect(page.getByText("Added Unsalted Butter to grocery list")).toBeVisible();
+    await expect(
+      butterRow.getByRole("button", { name: "In Stock", exact: true })
+    ).toHaveClass(/bg-emerald-600/);
+
+    // Repeat click deduplicates cleanly
+    await quickAddBtn.click();
+    await expect(
+      page.getByText("Unsalted Butter is already on your grocery list")
+    ).toBeVisible();
+
+    // Verify item appears on /shop with store pricing/aisle resolved and Manual badge
+    await page.goto("/shop");
+    const checkButterBtns = page.getByRole("button", {
+      name: "Check Unsalted Butter",
+    });
+    await expect(checkButterBtns).toHaveCount(1);
+    const butterShopRow = checkButterBtns.locator("..");
+    await expect(butterShopRow).toContainText("Unsalted Butter");
+    await expect(butterShopRow).toContainText("Manual");
+    await expect(butterShopRow).not.toContainText("Low");
+    await expect(butterShopRow).toContainText("1 × 1 lb pack · Added from pantry");
+    await expect(butterShopRow).toContainText("$4.49");
+  });
+
+  test("11. Unified Pantry Search & Add bar filters existing items and adds missing items in one tap", async ({
+    page,
+  }) => {
+    await page.goto("/pantry");
+
+    const searchAddInput = page.getByTestId("pantry-search-add-input");
+    const addBtn = page.getByTestId("pantry-add-btn");
+
+    // Empty input disables Add
+    await expect(addBtn).toBeDisabled();
+
+    // Searching an existing item filters live and disables duplicate exact-match Add
+    await searchAddInput.fill("Smoked Paprika");
+    await expect(page.getByTestId("pantry-row-smoked paprika")).toBeVisible();
+    await expect(page.getByTestId("pantry-row-kosher salt")).toBeHidden();
+    await expect(addBtn).toBeDisabled();
+
+    // Searching a missing item shows contextual empty-state CTA and enables Add
+    await page.getByLabel("Location").selectOption("spice_rack");
+    await searchAddInput.fill("Garam Masala");
+    await expect(addBtn).toBeEnabled();
+
+    const emptyAddBtn = page.getByTestId("pantry-empty-add-btn");
+    await expect(emptyAddBtn).toContainText(/Add [“"]Garam Masala[”"] to Spice Rack/);
+    await emptyAddBtn.click();
+
+    // Input clears and newly added item appears as In Stock in Spice Rack
+    await expect(searchAddInput).toHaveValue("");
+    const garamRow = page.getByTestId("pantry-row-garam masala");
+    await expect(garamRow).toBeVisible();
+    await expect(garamRow).toContainText("spice rack");
+    await expect(
+      garamRow.getByRole("button", { name: "In Stock", exact: true })
+    ).toHaveClass(/bg-emerald-600/);
+  });
+
+  test("12. Recipe serving-size scaling across Import modal, Meal Plan, and Recipe cooking view", async ({
     page,
   }) => {
     // 1. Import Modal: Scale ingredients (4 -> 2 halves) vs Fix label only (keeps original)
