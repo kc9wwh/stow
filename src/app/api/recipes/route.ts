@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { recipeIngredients, recipes } from "@/db/schema";
 import { buildCanonicalLookup, getRecipeSummaryMetrics } from "@/lib/recipes/helpers";
+import { normalizeSectionName, orderIngredientsBySection } from "@/lib/recipes/sections";
 import { getActiveStore } from "@/lib/stores/active";
 import { saveBase64Upload } from "@/lib/uploads";
 
@@ -31,6 +32,7 @@ const CreateRecipeSchema = z.object({
         quantity: z.number().positive().nullable().optional(),
         unit: z.string().nullable().optional(),
         prepNote: z.string().nullable().optional(),
+        section: z.string().nullable().optional(),
         isOptional: z.boolean().optional(),
       })
     )
@@ -110,7 +112,14 @@ export async function POST(req: Request) {
         })
         .run();
 
-      body.ingredients.forEach((ing, idx) => {
+      const orderedIngredients = orderIngredientsBySection(
+        body.ingredients.map((ing) => ({
+          ...ing,
+          section: normalizeSectionName(ing.section),
+        }))
+      );
+
+      orderedIngredients.forEach((ing, idx) => {
         const canonicalId = lookupCanonical(ing.canonicalName);
         tx.insert(recipeIngredients)
           .values({
@@ -122,6 +131,7 @@ export async function POST(req: Request) {
             quantity: ing.quantity ?? null,
             unit: ing.unit ?? null,
             prepNote: ing.prepNote ?? null,
+            section: normalizeSectionName(ing.section),
             isOptional: ing.isOptional ? 1 : 0,
             sortOrder: idx,
           })

@@ -62,6 +62,11 @@ test.describe.serial("Stow v0.1 End-to-End Verification", () => {
     await expect(page.getByTestId("confirm-save-recipe")).toBeHidden();
 
     await page.getByRole("link", { name: /Honey Garlic Glazed Salmon Bowls/i }).click();
+    const sectionHeadings = page.getByTestId("ingredient-section-heading");
+    await expect(sectionHeadings).toHaveCount(3);
+    await expect(sectionHeadings.nth(0)).toHaveText("Salmon & Bowls");
+    await expect(sectionHeadings.nth(1)).toHaveText("Honey Garlic Glaze");
+    await expect(sectionHeadings.nth(2)).toHaveText("Garnish");
     await expect(page.getByText("+ 1 unpriced ingredient")).toBeVisible();
     await expect(page.getByText("$22.15")).toBeVisible();
 
@@ -185,6 +190,58 @@ test.describe.serial("Stow v0.1 End-to-End Verification", () => {
     await expect(page.getByTestId("confirm-save-recipe")).toBeHidden();
     await expect(
       page.getByRole("link", { name: /Weeknight Skillet Chicken/i })
+    ).toBeVisible();
+  });
+
+  test("8. ReciMe-style Social Text import preserves ingredient sections and post-import editor reorganizes them", async ({
+    page,
+  }) => {
+    await page.goto("/recipes");
+    await page.getByTestId("open-recipe-import").click();
+    await page.getByRole("button", { name: "Social Text" }).click();
+
+    await page.locator("textarea").fill(`Crispy Chicken Sandwich
+Ingredients:
+For the Chicken:
+1 lb chicken breast
+1 tsp smoked paprika
+
+Spicy Mayo:
+1/2 cup mayonnaise
+0.5 tsp smoked paprika
+
+Instructions:
+1. Season and sear chicken until golden.
+2. Stir spicy mayo and assemble sandwiches.`);
+
+    await page.getByRole("button", { name: "Parse into Structured Recipe" }).click();
+    await expect(page.getByText("Review & Confirm Recipe")).toBeVisible();
+    await expect(
+      page.locator('input[aria-label="Section name For the Chicken"]')
+    ).toBeVisible();
+    await expect(
+      page.locator('input[aria-label="Section name Spicy Mayo"]')
+    ).toBeVisible();
+
+    await page.getByTestId("confirm-save-recipe").click();
+    await expect(page.getByTestId("confirm-save-recipe")).toBeHidden();
+
+    await page.getByRole("link", { name: /Crispy Chicken Sandwich/i }).click();
+    const headings = page.getByTestId("ingredient-section-heading");
+    await expect(headings).toHaveCount(2);
+    await expect(headings.nth(0)).toHaveText("For the Chicken");
+    await expect(headings.nth(1)).toHaveText("Spicy Mayo");
+
+    await page.getByTestId("edit-ingredients-btn").click();
+    await page.getByTestId("add-section-input").fill("Assembly");
+    await page.getByTestId("add-section-btn").click();
+    await page.getByTestId("ingredient-section-select-2").selectOption("Assembly");
+    await page.getByTestId("save-ingredients-btn").click();
+    await expect(page.getByTestId("save-ingredients-btn")).toBeHidden();
+
+    await page.reload();
+    await expect(
+      page.getByTestId("ingredient-section-heading").filter({ hasText: "Assembly" })
     ).toBeVisible();
   });
 });

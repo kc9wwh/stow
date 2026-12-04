@@ -1,4 +1,5 @@
-import { eq } from "drizzle-orm";
+import crypto from "node:crypto";
+import { asc, eq } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import * as schema from "@/db/schema";
 import {
@@ -7,6 +8,7 @@ import {
   pantryItems,
   recipeIngredients,
   recipeRatings,
+  recipes,
   storeItems,
   users,
 } from "@/db/schema";
@@ -15,6 +17,11 @@ import {
   matchCanonicalIngredient,
   type CanonicalMatchCandidate,
 } from "@/lib/recipes/canonical-matcher";
+import { parseIngredientLine } from "@/lib/recipes/ingredient-parser";
+import {
+  normalizeSectionName,
+  orderIngredientsBySection,
+} from "@/lib/recipes/sections";
 
 export function buildCanonicalLookup(
   db: BetterSQLite3Database<typeof schema>,
@@ -169,5 +176,163 @@ export function getRecipeSummaryMetrics(
         updatedAt: rating.updatedAt,
       })),
     },
+  };
+}
+
+export interface UpdateRecipeIngredientInput {
+  id?: string;
+  rawText: string;
+  canonicalName?: string | null;
+  quantity?: number | null;
+  unit?: string | null;
+  prepNote?: string | null;
+  section?: string | null;
+  isOptional?: boolean;
+}
+
+export interface UpdateRecipeInput {
+  title?: string;
+  description?: string;
+  servings?: number;
+  prepTimeMinutes?: number | null;
+  cookTimeMinutes?: number | null;
+  instructions?: string[];
+  tags?: string[];
+  ingredients?: UpdateRecipeIngredientInput[];
+}
+
+export function updateRecipeInDb(
+  db: BetterSQLite3Database<typeof schema>,
+  storeId: string,
+  recipeId: string,
+  input: UpdateRecipeInput
+) {
+  const existing = db.select().from(recipes).where(eq(recipes.id, recipeId)).get();
+  if (!existing) return null;
+
+  const lookupCanonical = buildCanonicalLookup(db, storeId);
+  const now = new Date().toISOString();
+
+  db.transaction((tx) => {
+    const recipePatch: Partial<typeof recipes.$inferInsert> = {
+      updatedAt: now,
+    };
+    if (input.title !== undefined) recipePatch.title = input.title.trim();
+    if (input.description !== undefined) recipePatch.description = input.description;
+    if (input.servings !== undefined) recipePatch.servings = input.servings;
+    if (input.prepTimeMinutes !== undefined) {
+      recipePatch.prepTimeMinutes = input.prepTimeMinutes;
+    }
+    if (input.cookTimeMinutes !== undefined) {
+      recipePatch.cookTimeMinutes = input.cookTimeMinutes;
+    }
+    if (input.instructions !== undefined) {
+      recipePatch.instructionsJson = JSON.stringify(input.instructions);
+    }
+    if (input.tags !== undefined) {
+      recipePatch.tagsJson = JSON.stringify(input.tags);
+    }
+
+    tx.update(recipes).set(recipePatch).where(eq(recipes.id, recipeId)).run();
+
+    if (input.ingredients !== undefined) {
+      const existingIds = new Set(
+        tx
+          .select({ id: recipeIngredients.id })
+          .from(recipeIngredients)
+          .where(eq(recipeIngredients.recipeId, recipeId))
+          .all()
+          .map((r) => r.id)
+      );
+      const usedIds = new Set<string>();
+
+      const ordered = orderIngredientsBySection(
+        input.ingredients.map((ing) => ({
+          ...ing,
+          section: normalizeSectionName(ing.section),
+        }))
+      );
+
+      tx.delete(recipeIngredients)
+        .where(eq(recipeIngredients.recipeId, recipeId))
+        .run();
+
+      ordered.forEach((ing, idx) => {
+        const parsed = parseIngredientLine(ing.rawText);
+        const canonicalName =
+          ing.canonicalName && ing.canonicalName.trim()
+            ? ing.canonicalName.trim().toLowerCase()
+            : parsed.canonicalName;
+        const quantity =
+          ing.quantity !== undefined ? ing.quantity : parsed.quantity;
+        const unit = ing.unit !== undefined ? ing.unit : parsed.unit;
+        const prepNote =
+          ing.prepNote !== undefined ? ing.prepNote : parsed.prepNote;
+
+        const id =
+          ing.id && existingIds.has(ing.id) && !usedIds.has(ing.id)
+            ? ing.id
+            : crypto.randomUUID();
+        usedIds.add(id);
+
+        const canonicalId = lookupCanonical(canonicalName);
+
+        tx.insert(recipeIngredients)
+          .values({
+            id,
+            recipeId,
+            canonicalIngredientId: canonicalId,
+            rawText: ing.rawText.trim(),
+            canonicalNameFallback: canonicalName,
+            quantity: quantity ?? null,
+            unit: unit ?? null,
+            prepNote: prepNote ?? null,
+            section: normalizeSectionName(ing.section),
+            isOptional: ing.isOptional ? 1 : 0,
+            sortOrder: idx,
+          })
+          .run();
+      });
+    }
+  });
+
+  const updatedRecipe = db
+    .select()
+    .from(recipes)
+    .where(eq(recipes.id, recipeId))
+    .get()!;
+  const updatedIngredients = db
+    .select()
+    .from(recipeIngredients)
+    .where(eq(recipeIngredients.recipeId, recipeId))
+    .orderBy(asc(recipeIngredients.sortOrder))
+    .all();
+  const metrics = getRecipeSummaryMetrics(
+    db,
+    updatedRecipe.id,
+    updatedRecipe.servings,
+    updatedRecipe.title,
+    storeId
+  );
+
+  return {
+    ...updatedRecipe,
+    instructions: (() => {
+      try {
+        return JSON.parse(updatedRecipe.instructionsJson) as string[];
+      } catch {
+        return [];
+      }
+    })(),
+    tags: (() => {
+      try {
+        return JSON.parse(updatedRecipe.tagsJson) as string[];
+      } catch {
+        return [];
+      }
+    })(),
+    ingredients: updatedIngredients,
+    pricing: metrics.pricing,
+    ratings: metrics.ratings,
   };
 }

@@ -120,7 +120,8 @@ Return ONLY valid JSON matching:
 
     const prompt = `Extract a complete structured recipe from the provided photo(s) (which may be a handwritten card or front/back of a meal-kit card).
 Normalize ingredient units when possible to: tsp, tbsp, fl_oz, cup, pint, quart, gallon, ml, l, oz, lb, g, kg, each, clove, bunch, can, jar, pack, loaf, bottle, bag, box, stick.
-Use a single clean lowercase generic name for canonicalName (e.g. "unsalted butter" instead of "butter or margarine").${hintsLine}
+Use a single clean lowercase generic name for canonicalName (e.g. "unsalted butter" instead of "butter or margarine").
+If ingredients are grouped under component or section headings (e.g., "For the Chicken", "Spicy Mayo", "Sauce", "Marinade", "Assembly"), preserve that exact heading in each ingredient's "section" field (or null if ungrouped). Do NOT output section headers as standalone ingredient rows, and do NOT merge/deduplicate ingredients that intentionally appear in multiple components (keep each component's ingredient row under its own "section").${hintsLine}
 Return ONLY valid JSON matching:
 {
   "title": "Recipe Title",
@@ -135,7 +136,8 @@ Return ONLY valid JSON matching:
       "canonicalName": "heavy cream",
       "quantity": 1,
       "unit": "cup",
-      "prepNote": null
+      "prepNote": null,
+      "section": null
     }
   ],
   "instructions": ["Step 1...", "Step 2..."]
@@ -156,7 +158,8 @@ Return ONLY valid JSON matching:
 
     const prompt = `Parse the following recipe text${sourceUrl ? ` (from ${sourceUrl})` : ""} into structured recipe JSON.
 Normalize ingredient units when possible to: tsp, tbsp, fl_oz, cup, pint, quart, gallon, ml, l, oz, lb, g, kg, each, clove, bunch, can, jar, pack, loaf, bottle, bag, box, stick.
-Use a single clean lowercase generic name for canonicalName.${hintsLine}
+Use a single clean lowercase generic name for canonicalName.
+If ingredients are grouped under component or section headings (e.g., "For the Chicken", "Spicy Mayo", "Sauce", "Marinade", "Assembly"), preserve that exact heading in each ingredient's "section" field (or null if ungrouped). Do NOT output section headers as standalone ingredient rows, and do NOT merge/deduplicate ingredients that intentionally appear in multiple components (keep each component's ingredient row under its own "section").${hintsLine}
 Return ONLY valid JSON matching:
 {
   "title": "Recipe Title",
@@ -171,7 +174,8 @@ Return ONLY valid JSON matching:
       "canonicalName": "heavy cream",
       "quantity": 1,
       "unit": "cup",
-      "prepNote": null
+      "prepNote": null,
+      "section": null
     }
   ],
   "instructions": ["Step 1...", "Step 2..."]

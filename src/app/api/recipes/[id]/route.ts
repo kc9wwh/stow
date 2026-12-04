@@ -1,9 +1,35 @@
 import { asc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getDb } from "@/db";
 import { recipeIngredients, recipes } from "@/db/schema";
-import { getRecipeSummaryMetrics } from "@/lib/recipes/helpers";
+import { getRecipeSummaryMetrics, updateRecipeInDb } from "@/lib/recipes/helpers";
 import { getActiveStore } from "@/lib/stores/active";
+
+const UpdateRecipeSchema = z.object({
+  title: z.string().trim().min(1).optional(),
+  description: z.string().optional(),
+  servings: z.number().int().positive().optional(),
+  prepTimeMinutes: z.number().int().nonnegative().nullable().optional(),
+  cookTimeMinutes: z.number().int().nonnegative().nullable().optional(),
+  instructions: z.array(z.string().trim().min(1)).min(1).optional(),
+  tags: z.array(z.string()).optional(),
+  ingredients: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        rawText: z.string().trim().min(1),
+        canonicalName: z.string().trim().nullable().optional(),
+        quantity: z.number().positive().nullable().optional(),
+        unit: z.string().nullable().optional(),
+        prepNote: z.string().nullable().optional(),
+        section: z.string().nullable().optional(),
+        isOptional: z.boolean().optional(),
+      })
+    )
+    .min(1)
+    .optional(),
+});
 
 export async function GET(
   _req: Request,
@@ -50,6 +76,33 @@ export async function GET(
     },
     storeId: store.id,
   });
+}
+
+export async function PATCH(
+  req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const body = UpdateRecipeSchema.parse(await req.json());
+    const db = getDb();
+    const store = getActiveStore(db);
+
+    const updated = updateRecipeInDb(db, store.id, id, body);
+    if (!updated) {
+      return NextResponse.json({ error: "Recipe not found" }, { status: 404 });
+    }
+
+    return NextResponse.json({
+      recipe: updated,
+      storeId: store.id,
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to update recipe" },
+      { status: 400 }
+    );
+  }
 }
 
 export async function DELETE(

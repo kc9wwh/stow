@@ -1,4 +1,10 @@
 import { parseIngredientLine } from "@/lib/recipes/ingredient-parser";
+import {
+  detectIngredientSectionHeader,
+  isLikelyIngredientLine,
+  isLookaheadPlainSectionHeading,
+  normalizeSectionName,
+} from "@/lib/recipes/sections";
 import type {
   AIProvider,
   CatalogHint,
@@ -119,6 +125,7 @@ export class MockAIProvider implements AIProvider {
           quantity: 1,
           unit: "lb",
           prepNote: "patted dry",
+          section: "Salmon & Bowls",
         },
         {
           rawText: "1.5 cups jasmine rice",
@@ -126,6 +133,7 @@ export class MockAIProvider implements AIProvider {
           quantity: 1.5,
           unit: "cup",
           prepNote: "rinsed",
+          section: "Salmon & Bowls",
         },
         {
           rawText: "1 lb broccoli crowns, cut into florets",
@@ -133,6 +141,7 @@ export class MockAIProvider implements AIProvider {
           quantity: 1,
           unit: "lb",
           prepNote: "cut into florets",
+          section: "Salmon & Bowls",
         },
         {
           rawText: "3 tbsp soy sauce",
@@ -140,6 +149,7 @@ export class MockAIProvider implements AIProvider {
           quantity: 3,
           unit: "tbsp",
           prepNote: null,
+          section: "Honey Garlic Glaze",
         },
         {
           rawText: "3 tbsp honey",
@@ -147,6 +157,7 @@ export class MockAIProvider implements AIProvider {
           quantity: 3,
           unit: "tbsp",
           prepNote: null,
+          section: "Honey Garlic Glaze",
         },
         {
           rawText: "3 cloves garlic, minced",
@@ -154,6 +165,7 @@ export class MockAIProvider implements AIProvider {
           quantity: 3,
           unit: "clove",
           prepNote: "minced",
+          section: "Honey Garlic Glaze",
         },
         {
           rawText: "1 tbsp toasted sesame seeds",
@@ -161,6 +173,7 @@ export class MockAIProvider implements AIProvider {
           quantity: 1,
           unit: "tbsp",
           prepNote: "for garnish",
+          section: "Garnish",
         },
       ],
       instructions: [
@@ -178,45 +191,93 @@ export class MockAIProvider implements AIProvider {
     _sourceUrl?: string,
     _canonicalHints?: string[]
   ): Promise<ExtractedRecipeResult> {
-    const lines = rawText
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
+    const rawLines = rawText.split(/\r?\n/);
+    const nonEmptyCount = rawLines.filter((l) => l.trim().length > 0).length;
 
-    if (lines.length === 0) {
+    if (nonEmptyCount === 0) {
       return this.extractRecipeFromPhotos([]);
     }
 
-    const title = lines[0].replace(/^#+\s*/, "").slice(0, 80) || "Imported Social Recipe";
+    let title = "";
+    let titleIdx = -1;
+    for (let i = 0; i < rawLines.length; i++) {
+      const trimmed = rawLines[i].trim();
+      if (trimmed) {
+        title = trimmed.replace(/^#+\s*/, "").slice(0, 80);
+        titleIdx = i;
+        break;
+      }
+    }
+    if (!title) title = "Imported Social Recipe";
+
     const parsedIngredients: ExtractedRecipeResult["ingredients"] = [];
     const instructions: string[] = [];
 
-    let section: "unknown" | "ingredients" | "instructions" = "unknown";
+    let mode: "unknown" | "ingredients" | "instructions" = "unknown";
+    let currentIngredientSection: string | null = null;
+    let prevBlankOrStart = true;
 
-    for (let i = 1; i < lines.length; i++) {
-      const line = lines[i];
+    for (let i = titleIdx + 1; i < rawLines.length; i++) {
+      const line = rawLines[i].trim();
+      if (!line) {
+        prevBlankOrStart = true;
+        continue;
+      }
+
       const lower = line.toLowerCase();
       if (/^(ingredients|what you need)[:\s]*$/i.test(lower)) {
-        section = "ingredients";
+        mode = "ingredients";
+        currentIngredientSection = null;
+        prevBlankOrStart = true;
         continue;
       }
       if (/^(instructions|directions|steps|method)[:\s]*$/i.test(lower)) {
-        section = "instructions";
+        mode = "instructions";
+        prevBlankOrStart = false;
         continue;
       }
 
-      const cleaned = line.replace(/^[-•*]\s*/, "").replace(/^\d+[.)]\s*/, "");
+      if (mode !== "instructions") {
+        const header = detectIngredientSectionHeader(line);
+        if (header) {
+          mode = "ingredients";
+          currentIngredientSection = header;
+          prevBlankOrStart = false;
+          continue;
+        }
 
-      if (section === "instructions" || /^\d+[.)]\s+/.test(line)) {
-        instructions.push(cleaned);
+        let nextNonEmpty: string | null = null;
+        for (let j = i + 1; j < rawLines.length; j++) {
+          const cand = rawLines[j].trim();
+          if (cand) {
+            nextNonEmpty = cand;
+            break;
+          }
+        }
+
+        if (
+          mode === "ingredients" &&
+          isLookaheadPlainSectionHeading(line, prevBlankOrStart, nextNonEmpty)
+        ) {
+          currentIngredientSection = normalizeSectionName(line);
+          prevBlankOrStart = false;
+          continue;
+        }
+      }
+
+      const isNumberedStep = /^\d+[.)]\s+/.test(line);
+      const cleaned = line
+        .replace(/^(?:[-•]|\*(?!\*))\s*/, "")
+        .replace(/^\d+[.)]\s+/, "")
+        .trim();
+
+      if (mode === "instructions" || isNumberedStep) {
+        if (cleaned) instructions.push(cleaned);
+        prevBlankOrStart = false;
         continue;
       }
 
-      if (
-        section === "ingredients" ||
-        /^(\d+|½|¼|¾|⅓|⅔)/.test(cleaned) ||
-        /\b(cup|cups|tbsp|tsp|oz|lb|cloves?|can|cans|jar|pinch)\b/i.test(cleaned)
-      ) {
+      if (mode === "ingredients" || isLikelyIngredientLine(line)) {
         const parsed = parseIngredientLine(cleaned);
         parsedIngredients.push({
           rawText: cleaned,
@@ -224,10 +285,13 @@ export class MockAIProvider implements AIProvider {
           quantity: parsed.quantity,
           unit: parsed.unit,
           prepNote: parsed.prepNote,
+          section: currentIngredientSection,
         });
       } else if (cleaned.length > 15) {
         instructions.push(cleaned);
       }
+
+      prevBlankOrStart = false;
     }
 
     if (parsedIngredients.length === 0) {
@@ -238,6 +302,7 @@ export class MockAIProvider implements AIProvider {
           quantity: 1,
           unit: "lb",
           prepNote: null,
+          section: null,
         },
         {
           rawText: "2 tbsp olive oil",
@@ -245,6 +310,7 @@ export class MockAIProvider implements AIProvider {
           quantity: 2,
           unit: "tbsp",
           prepNote: null,
+          section: null,
         },
         {
           rawText: "2 cloves garlic, minced",
@@ -252,6 +318,7 @@ export class MockAIProvider implements AIProvider {
           quantity: 2,
           unit: "clove",
           prepNote: "minced",
+          section: null,
         }
       );
     }
