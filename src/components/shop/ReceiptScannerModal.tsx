@@ -1,27 +1,77 @@
 "use client";
 
 import React, { useState } from "react";
-import { Camera, CheckCircle2, Receipt, Sparkles, X } from "lucide-react";
+import { AlertTriangle, Camera, CheckCircle2, Receipt, Sparkles, X } from "lucide-react";
 import { fileToImageInput, formatCents } from "@/lib/format";
+import { formatQty } from "@/lib/pricing/units";
+import {
+  normalizeReceiptPriceForCatalog,
+  type ReceiptPricingBasis,
+} from "@/lib/receipts/pricing";
 import { useApp } from "@/components/providers/AppProvider";
 
 interface CatalogOption {
   storeItemId: string;
   productName: string;
   packageLabel: string;
+  packageQty: number;
+  packageUnit: string;
   priceCents: number;
+}
+
+interface ScannedLinePayload {
+  rawLabel: string;
+  quantity: number;
+  priceCents: number;
+  pricingBasis?: ReceiptPricingBasis;
+  unitPriceCents?: number | null;
+  weight?: number | null;
+  matchedStoreItemId: string | null;
+  matchedProductName: string | null;
+  matchedPackageLabel?: string | null;
+  matchedPackageQty?: number | null;
+  matchedPackageUnit?: string | null;
+  currentPriceCents: number | null;
+  matchConfidence: "exact_alias" | "high" | "medium" | "none";
 }
 
 interface ScannedLine {
   rawLabel: string;
   quantity: number;
   priceCents: number;
+  pricingBasis: ReceiptPricingBasis;
+  unitPriceCents: number | null;
+  weight: number | null;
   matchedStoreItemId: string | null;
   matchedProductName: string | null;
+  matchedPackageLabel: string | null;
+  matchedPackageQty: number | null;
+  matchedPackageUnit: string | null;
   currentPriceCents: number | null;
   matchConfidence: "exact_alias" | "high" | "medium" | "none";
   updateCatalogPrice: boolean;
   learnAlias: boolean;
+  quantityInput: string;
+  weightInput: string;
+  unitPriceInput: string;
+  totalPriceInput: string;
+}
+
+function getCatalogPackage(
+  line: Pick<ScannedLine, "matchedStoreItemId" | "matchedPackageQty" | "matchedPackageUnit">,
+  catalogOptions: CatalogOption[]
+) {
+  const opt = catalogOptions.find((o) => o.storeItemId === line.matchedStoreItemId);
+  if (opt) {
+    return { packageQty: opt.packageQty, packageUnit: opt.packageUnit };
+  }
+  if (line.matchedPackageQty !== null && line.matchedPackageUnit !== null) {
+    return {
+      packageQty: line.matchedPackageQty,
+      packageUnit: line.matchedPackageUnit,
+    };
+  }
+  return null;
 }
 
 export function ReceiptScannerModal({
@@ -64,16 +114,59 @@ export function ReceiptScannerModal({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Receipt scan failed");
 
+      const nextCatalogOptions: CatalogOption[] = json.catalogOptions ?? [];
       setTripDate(json.result.tripDate);
       setActualTotalDollars((json.result.actualTotalCents / 100).toFixed(2));
-      setCatalogOptions(json.catalogOptions ?? []);
+      setCatalogOptions(nextCatalogOptions);
       setUsedMock(Boolean(json.aiStatus?.isMock));
       setLines(
-        (json.result.lineItems ?? []).map((l: ScannedLine) => ({
-          ...l,
-          updateCatalogPrice: Boolean(l.matchedStoreItemId),
-          learnAlias: Boolean(l.matchedStoreItemId),
-        }))
+        ((json.result.lineItems ?? []) as ScannedLinePayload[]).map((l) => {
+          const pricingBasis: ReceiptPricingBasis = l.pricingBasis ?? "unit";
+          const pkg = getCatalogPackage(
+            {
+              matchedStoreItemId: l.matchedStoreItemId,
+              matchedPackageQty: l.matchedPackageQty ?? null,
+              matchedPackageUnit: l.matchedPackageUnit ?? null,
+            },
+            nextCatalogOptions
+          );
+          const normalized = normalizeReceiptPriceForCatalog(
+            {
+              pricingBasis,
+              quantity: l.quantity,
+              priceCents: l.priceCents,
+              unitPriceCents: l.unitPriceCents ?? null,
+              weight: l.weight ?? null,
+            },
+            pkg
+          );
+
+          return {
+            rawLabel: l.rawLabel,
+            quantity: l.quantity ?? 1,
+            priceCents: l.priceCents,
+            pricingBasis: normalized.pricingBasis,
+            unitPriceCents: normalized.effectiveUnitPriceCents,
+            weight: normalized.effectiveWeight,
+            matchedStoreItemId: l.matchedStoreItemId,
+            matchedProductName: l.matchedProductName,
+            matchedPackageLabel: l.matchedPackageLabel ?? null,
+            matchedPackageQty: l.matchedPackageQty ?? null,
+            matchedPackageUnit: l.matchedPackageUnit ?? null,
+            currentPriceCents: l.currentPriceCents,
+            matchConfidence: l.matchConfidence,
+            updateCatalogPrice: Boolean(l.matchedStoreItemId) && !normalized.warning,
+            learnAlias: Boolean(l.matchedStoreItemId),
+            quantityInput: String(l.quantity ?? 1),
+            weightInput:
+              normalized.effectiveWeight !== null ? String(normalized.effectiveWeight) : "",
+            unitPriceInput:
+              normalized.effectiveUnitPriceCents !== null
+                ? (normalized.effectiveUnitPriceCents / 100).toFixed(2)
+                : "",
+            totalPriceInput: (l.priceCents / 100).toFixed(2),
+          };
+        })
       );
     } catch (err) {
       notify(err instanceof Error ? err.message : "Failed to scan receipt", "error");
@@ -88,6 +181,12 @@ export function ReceiptScannerModal({
     const img = await fileToImageInput(file);
     setImageInput(img);
     await runScan([img]);
+  };
+
+  const updateLine = (idx: number, updater: (row: ScannedLine) => ScannedLine) => {
+    setLines((prev) =>
+      prev ? prev.map((row, rIdx) => (rIdx === idx ? updater(row) : row)) : prev
+    );
   };
 
   const handleConfirmSave = async () => {
@@ -108,14 +207,31 @@ export function ReceiptScannerModal({
           receiptImageBase64: imageInput?.base64 ?? null,
           receiptImageMimeType: imageInput?.mimeType,
           markListCompleted: markCompleted,
-          lineItems: lines.map((l) => ({
-            storeItemId: l.matchedStoreItemId,
-            rawReceiptLabel: l.rawLabel,
-            quantity: l.quantity,
-            priceCents: l.priceCents,
-            updateCatalogPrice: l.updateCatalogPrice && Boolean(l.matchedStoreItemId),
-            learnAlias: l.learnAlias && Boolean(l.matchedStoreItemId),
-          })),
+          lineItems: lines.map((l) => {
+            const pkg = getCatalogPackage(l, catalogOptions);
+            const normalized = normalizeReceiptPriceForCatalog(
+              {
+                pricingBasis: l.pricingBasis,
+                quantity: l.quantity,
+                priceCents: l.priceCents,
+                unitPriceCents: l.unitPriceCents,
+                weight: l.weight,
+              },
+              pkg
+            );
+            return {
+              storeItemId: l.matchedStoreItemId,
+              rawReceiptLabel: l.rawLabel,
+              quantity: l.quantity,
+              priceCents: l.priceCents,
+              pricingBasis: l.pricingBasis,
+              unitPriceCents: l.unitPriceCents,
+              weight: l.weight,
+              updateCatalogPrice:
+                l.updateCatalogPrice && Boolean(l.matchedStoreItemId) && !normalized.warning,
+              learnAlias: l.learnAlias && Boolean(l.matchedStoreItemId),
+            };
+          }),
         }),
       });
       const json = await res.json();
@@ -226,35 +342,70 @@ export function ReceiptScannerModal({
                 const selectedOpt = catalogOptions.find(
                   (o) => o.storeItemId === line.matchedStoreItemId
                 );
+                const pkg = selectedOpt
+                  ? {
+                      packageQty: selectedOpt.packageQty,
+                      packageUnit: selectedOpt.packageUnit,
+                    }
+                  : null;
+                const normalized = normalizeReceiptPriceForCatalog(
+                  {
+                    pricingBasis: line.pricingBasis,
+                    quantity: line.quantity,
+                    priceCents: line.priceCents,
+                    unitPriceCents: line.unitPriceCents,
+                    weight: line.weight,
+                  },
+                  pkg
+                );
+                const rateUnit = line.pricingBasis === "per_oz" ? "oz" : "lb";
+
                 return (
                   <div
                     key={`${line.rawLabel}-${idx}`}
                     className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 space-y-2"
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="truncate font-mono text-xs font-bold">
                           {line.rawLabel}
                         </div>
-                        <span
-                          className={`inline-block mt-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            line.matchConfidence === "exact_alias"
-                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              line.matchConfidence === "exact_alias"
+                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                                : line.matchConfidence === "none"
+                                  ? "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                                  : "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300"
+                            }`}
+                          >
+                            {line.matchConfidence === "exact_alias"
+                              ? "Learned Alias Match"
                               : line.matchConfidence === "none"
-                                ? "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                                : "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300"
-                          }`}
-                        >
-                          {line.matchConfidence === "exact_alias"
-                            ? "Learned Alias Match"
-                            : line.matchConfidence === "none"
-                              ? "Unmatched"
-                              : "Fuzzy Match"}
-                        </span>
+                                ? "Unmatched"
+                                : "Fuzzy Match"}
+                          </span>
+                          {line.pricingBasis !== "unit" && (
+                            <span className="inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                              {line.pricingBasis === "per_lb" ? "Per lb" : "Per oz"}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <span className="text-sm font-bold tabular-nums">
-                        {formatCents(line.priceCents)}
-                      </span>
+                      <div className="shrink-0 text-right">
+                        <div className="text-sm font-bold tabular-nums">
+                          {formatCents(line.priceCents)}
+                        </div>
+                        {line.pricingBasis !== "unit" &&
+                          normalized.effectiveWeight !== null &&
+                          normalized.effectiveUnitPriceCents !== null && (
+                            <div className="text-[10px] text-[var(--text-secondary)] tabular-nums">
+                              {formatQty(normalized.effectiveWeight)} {rateUnit} @{" "}
+                              {formatCents(normalized.effectiveUnitPriceCents)}/{rateUnit}
+                            </div>
+                          )}
+                      </div>
                     </div>
 
                     <select
@@ -262,22 +413,34 @@ export function ReceiptScannerModal({
                       onChange={(e) => {
                         const val = e.target.value || null;
                         const opt = catalogOptions.find((o) => o.storeItemId === val);
-                        setLines((prev) =>
-                          prev
-                            ? prev.map((row, rIdx) =>
-                                rIdx === idx
-                                  ? {
-                                      ...row,
-                                      matchedStoreItemId: val,
-                                      matchedProductName: opt?.productName ?? null,
-                                      currentPriceCents: opt?.priceCents ?? null,
-                                      updateCatalogPrice: Boolean(val),
-                                      learnAlias: Boolean(val),
-                                    }
-                                  : row
-                              )
-                            : prev
-                        );
+                        updateLine(idx, (row) => {
+                          const nextNorm = normalizeReceiptPriceForCatalog(
+                            {
+                              pricingBasis: row.pricingBasis,
+                              quantity: row.quantity,
+                              priceCents: row.priceCents,
+                              unitPriceCents: row.unitPriceCents,
+                              weight: row.weight,
+                            },
+                            opt
+                              ? {
+                                  packageQty: opt.packageQty,
+                                  packageUnit: opt.packageUnit,
+                                }
+                              : null
+                          );
+                          return {
+                            ...row,
+                            matchedStoreItemId: val,
+                            matchedProductName: opt?.productName ?? null,
+                            matchedPackageLabel: opt?.packageLabel ?? null,
+                            matchedPackageQty: opt?.packageQty ?? null,
+                            matchedPackageUnit: opt?.packageUnit ?? null,
+                            currentPriceCents: opt?.priceCents ?? null,
+                            updateCatalogPrice: Boolean(val) && !nextNorm.warning,
+                            learnAlias: Boolean(val),
+                          };
+                        });
                       }}
                       className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs"
                     >
@@ -290,48 +453,335 @@ export function ReceiptScannerModal({
                       ))}
                     </select>
 
-                    {selectedOpt && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <label className="flex items-center gap-1.5">
-                          <input
-                            type="checkbox"
-                            checked={line.updateCatalogPrice}
-                            onChange={(e) =>
-                              setLines((prev) =>
-                                prev
-                                  ? prev.map((row, rIdx) =>
-                                      rIdx === idx
-                                        ? { ...row, updateCatalogPrice: e.target.checked }
-                                        : row
-                                    )
-                                  : prev
-                              )
-                            }
-                          />
-                          <span>
-                            Update price ({formatCents(selectedOpt.priceCents)} →{" "}
-                            <strong>{formatCents(line.priceCents)}</strong>)
-                          </span>
+                    {/* Compact inline pricing basis / weight / rate editor */}
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 text-[11px]">
+                      <div>
+                        <label className="mb-0.5 block text-[10px] text-[var(--text-secondary)]">
+                          Pricing
                         </label>
+                        <select
+                          aria-label={`Pricing basis for ${line.rawLabel}`}
+                          value={line.pricingBasis}
+                          onChange={(e) => {
+                            const nextBasis = e.target.value as ReceiptPricingBasis;
+                            updateLine(idx, (row) => {
+                              const nextWeight = nextBasis === "unit" ? null : row.weight;
+                              let nextUnitPriceCents: number | null = row.unitPriceCents;
+                              if (nextBasis === "unit") {
+                                nextUnitPriceCents =
+                                  row.quantity > 1
+                                    ? Math.round(row.priceCents / row.quantity)
+                                    : row.priceCents;
+                              } else if (row.pricingBasis === "unit") {
+                                nextUnitPriceCents =
+                                  nextWeight !== null && nextWeight > 0
+                                    ? Math.round(row.priceCents / nextWeight)
+                                    : null;
+                              }
 
-                        <label className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
-                          <input
-                            type="checkbox"
-                            checked={line.learnAlias}
-                            onChange={(e) =>
-                              setLines((prev) =>
-                                prev
-                                  ? prev.map((row, rIdx) =>
-                                      rIdx === idx
-                                        ? { ...row, learnAlias: e.target.checked }
-                                        : row
-                                    )
-                                  : prev
-                              )
-                            }
-                          />
-                          <span>Save receipt alias</span>
-                        </label>
+                              const rowPkg = getCatalogPackage(row, catalogOptions);
+                              const nextNorm = normalizeReceiptPriceForCatalog(
+                                {
+                                  pricingBasis: nextBasis,
+                                  quantity: row.quantity,
+                                  priceCents: row.priceCents,
+                                  unitPriceCents: nextUnitPriceCents,
+                                  weight: nextWeight,
+                                },
+                                rowPkg
+                              );
+
+                              return {
+                                ...row,
+                                pricingBasis: nextBasis,
+                                weight: nextWeight,
+                                weightInput: nextWeight !== null ? String(nextWeight) : "",
+                                unitPriceCents: nextUnitPriceCents,
+                                unitPriceInput:
+                                  nextUnitPriceCents !== null
+                                    ? (nextUnitPriceCents / 100).toFixed(2)
+                                    : "",
+                                updateCatalogPrice:
+                                  Boolean(row.matchedStoreItemId) && !nextNorm.warning,
+                              };
+                            });
+                          }}
+                          className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-xs"
+                        >
+                          <option value="unit">Flat / Unit</option>
+                          <option value="per_lb">Per lb</option>
+                          <option value="per_oz">Per oz</option>
+                        </select>
+                      </div>
+
+                      {line.pricingBasis === "unit" ? (
+                        <>
+                          <div>
+                            <label className="mb-0.5 block text-[10px] text-[var(--text-secondary)]">
+                              Qty
+                            </label>
+                            <input
+                              type="number"
+                              step="1"
+                              min="0.01"
+                              aria-label={`Quantity for ${line.rawLabel}`}
+                              value={line.quantityInput}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                const parsed = Number(raw);
+                                updateLine(idx, (row) => {
+                                  const nextQty =
+                                    Number.isFinite(parsed) && parsed > 0
+                                      ? parsed
+                                      : row.quantity;
+                                  const nextUnitPriceCents =
+                                    nextQty > 1
+                                      ? Math.round(row.priceCents / nextQty)
+                                      : row.priceCents;
+                                  return {
+                                    ...row,
+                                    quantityInput: raw,
+                                    quantity: nextQty,
+                                    unitPriceCents: nextUnitPriceCents,
+                                    unitPriceInput: (nextUnitPriceCents / 100).toFixed(2),
+                                  };
+                                });
+                              }}
+                              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-xs tabular-nums"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-0.5 block text-[10px] text-[var(--text-secondary)]">
+                              Total ($)
+                            </label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              aria-label={`Total price for ${line.rawLabel}`}
+                              value={line.totalPriceInput}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                const parsed = Number(raw);
+                                updateLine(idx, (row) => {
+                                  const nextPriceCents =
+                                    raw.trim() !== "" && Number.isFinite(parsed) && parsed >= 0
+                                      ? Math.round(parsed * 100)
+                                      : row.priceCents;
+                                  const nextUnitPriceCents =
+                                    row.quantity > 1
+                                      ? Math.round(nextPriceCents / row.quantity)
+                                      : nextPriceCents;
+                                  return {
+                                    ...row,
+                                    totalPriceInput: raw,
+                                    priceCents: nextPriceCents,
+                                    unitPriceCents: nextUnitPriceCents,
+                                    unitPriceInput: (nextUnitPriceCents / 100).toFixed(2),
+                                  };
+                                });
+                              }}
+                              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-xs tabular-nums"
+                            />
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div>
+                            <label className="mb-0.5 block text-[10px] text-[var(--text-secondary)]">
+                              Weight ({rateUnit})
+                            </label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0.01"
+                              placeholder="0.00"
+                              aria-label={`Weight (${rateUnit}) for ${line.rawLabel}`}
+                              value={line.weightInput}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                const parsed = Number(raw);
+                                updateLine(idx, (row) => {
+                                  const nextWeight =
+                                    raw.trim() !== "" && Number.isFinite(parsed) && parsed > 0
+                                      ? parsed
+                                      : null;
+                                  const nextPriceCents =
+                                    nextWeight !== null && row.unitPriceCents !== null
+                                      ? Math.round(nextWeight * row.unitPriceCents)
+                                      : row.priceCents;
+                                  return {
+                                    ...row,
+                                    weightInput: raw,
+                                    weight: nextWeight,
+                                    priceCents: nextPriceCents,
+                                    totalPriceInput:
+                                      nextWeight !== null && row.unitPriceCents !== null
+                                        ? (nextPriceCents / 100).toFixed(2)
+                                        : row.totalPriceInput,
+                                  };
+                                });
+                              }}
+                              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-xs tabular-nums"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-0.5 block text-[10px] text-[var(--text-secondary)]">
+                              Rate ($/{rateUnit})
+                            </label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              placeholder="0.00"
+                              aria-label={`Rate ($/${rateUnit}) for ${line.rawLabel}`}
+                              value={line.unitPriceInput}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                const parsed = Number(raw);
+                                updateLine(idx, (row) => {
+                                  const nextUnitPriceCents =
+                                    raw.trim() !== "" && Number.isFinite(parsed) && parsed >= 0
+                                      ? Math.round(parsed * 100)
+                                      : null;
+                                  const nextPriceCents =
+                                    nextUnitPriceCents !== null &&
+                                    row.weight !== null &&
+                                    row.weight > 0
+                                      ? Math.round(row.weight * nextUnitPriceCents)
+                                      : row.priceCents;
+                                  return {
+                                    ...row,
+                                    unitPriceInput: raw,
+                                    unitPriceCents: nextUnitPriceCents,
+                                    priceCents: nextPriceCents,
+                                    totalPriceInput:
+                                      nextUnitPriceCents !== null &&
+                                      row.weight !== null &&
+                                      row.weight > 0
+                                        ? (nextPriceCents / 100).toFixed(2)
+                                        : row.totalPriceInput,
+                                  };
+                                });
+                              }}
+                              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-xs tabular-nums"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-0.5 block text-[10px] text-[var(--text-secondary)]">
+                              Total ($)
+                            </label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              aria-label={`Total price for ${line.rawLabel}`}
+                              value={line.totalPriceInput}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                const parsed = Number(raw);
+                                updateLine(idx, (row) => {
+                                  const nextPriceCents =
+                                    raw.trim() !== "" && Number.isFinite(parsed) && parsed >= 0
+                                      ? Math.round(parsed * 100)
+                                      : row.priceCents;
+                                  const nextUnitPriceCents =
+                                    row.weight !== null && row.weight > 0
+                                      ? Math.round(nextPriceCents / row.weight)
+                                      : row.unitPriceCents;
+                                  return {
+                                    ...row,
+                                    totalPriceInput: raw,
+                                    priceCents: nextPriceCents,
+                                    unitPriceCents: nextUnitPriceCents,
+                                    unitPriceInput:
+                                      row.weight !== null &&
+                                      row.weight > 0 &&
+                                      nextUnitPriceCents !== null
+                                        ? (nextUnitPriceCents / 100).toFixed(2)
+                                        : row.unitPriceInput,
+                                  };
+                                });
+                              }}
+                              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-xs tabular-nums"
+                            />
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    {selectedOpt && normalized.warning && (
+                      <div className="flex items-start gap-1.5 rounded-xl bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span>{normalized.warning}</span>
+                      </div>
+                    )}
+
+                    {selectedOpt && (
+                      <div className="space-y-1 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label
+                            className={`flex items-center gap-1.5 ${
+                              normalized.warning ? "opacity-50" : ""
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              disabled={Boolean(normalized.warning)}
+                              checked={line.updateCatalogPrice && !normalized.warning}
+                              onChange={(e) =>
+                                updateLine(idx, (row) => ({
+                                  ...row,
+                                  updateCatalogPrice: e.target.checked,
+                                }))
+                              }
+                            />
+                            <span>
+                              {normalized.wasConverted ? (
+                                <>
+                                  Update {selectedOpt.packageLabel} (
+                                  {formatCents(selectedOpt.priceCents)} →{" "}
+                                  <strong>{formatCents(normalized.catalogPriceCents)}</strong>)
+                                </>
+                              ) : line.pricingBasis === "unit" && line.quantity > 1 ? (
+                                <>
+                                  Update price ({formatCents(selectedOpt.priceCents)} →{" "}
+                                  <strong>{formatCents(normalized.catalogPriceCents)} ea</strong>)
+                                </>
+                              ) : (
+                                <>
+                                  Update price ({formatCents(selectedOpt.priceCents)} →{" "}
+                                  <strong>{formatCents(normalized.catalogPriceCents)}</strong>)
+                                </>
+                              )}
+                            </span>
+                          </label>
+
+                          <label className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
+                            <input
+                              type="checkbox"
+                              checked={line.learnAlias}
+                              onChange={(e) =>
+                                updateLine(idx, (row) => ({
+                                  ...row,
+                                  learnAlias: e.target.checked,
+                                }))
+                              }
+                            />
+                            <span>Save receipt alias</span>
+                          </label>
+                        </div>
+
+                        {normalized.wasConverted &&
+                          normalized.effectiveUnitPriceCents !== null && (
+                            <div className="text-[11px] text-[var(--text-secondary)] tabular-nums">
+                              {normalized.effectiveWeight !== null
+                                ? `${formatQty(normalized.effectiveWeight)} ${rateUnit} @ `
+                                : ""}
+                              {formatCents(normalized.effectiveUnitPriceCents)}/{rateUnit} →{" "}
+                              {selectedOpt.packageLabel}
+                            </div>
+                          )}
                       </div>
                     )}
                   </div>
