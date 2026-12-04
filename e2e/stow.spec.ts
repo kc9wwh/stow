@@ -30,7 +30,7 @@ test.describe.serial("Stow v0.1 End-to-End Verification", () => {
     // Add Heavy Cream as In Stock in Fridge -> drops by $3.49
     await page.goto("/pantry");
     await page
-      .getByPlaceholder("Add staple or spice (e.g., Heavy Cream)...")
+      .getByPlaceholder("Search or add pantry item (e.g., Heavy Cream)...")
       .fill("Heavy Cream");
     await page.getByLabel("Location").selectOption("fridge");
     await page.getByLabel("Add pantry item").click();
@@ -347,5 +347,41 @@ Instructions:
     await expect(butterShopRow).not.toContainText("Low");
     await expect(butterShopRow).toContainText("1 × 1 lb pack · Added from pantry");
     await expect(butterShopRow).toContainText("$4.49");
+  });
+
+  test("11. Unified Pantry Search & Add bar filters existing items and adds missing items in one tap", async ({
+    page,
+  }) => {
+    await page.goto("/pantry");
+
+    const searchAddInput = page.getByTestId("pantry-search-add-input");
+    const addBtn = page.getByTestId("pantry-add-btn");
+
+    // Empty input disables Add
+    await expect(addBtn).toBeDisabled();
+
+    // Searching an existing item filters live and disables duplicate exact-match Add
+    await searchAddInput.fill("Smoked Paprika");
+    await expect(page.getByTestId("pantry-row-smoked paprika")).toBeVisible();
+    await expect(page.getByTestId("pantry-row-kosher salt")).toBeHidden();
+    await expect(addBtn).toBeDisabled();
+
+    // Searching a missing item shows contextual empty-state CTA and enables Add
+    await page.getByLabel("Location").selectOption("spice_rack");
+    await searchAddInput.fill("Garam Masala");
+    await expect(addBtn).toBeEnabled();
+
+    const emptyAddBtn = page.getByTestId("pantry-empty-add-btn");
+    await expect(emptyAddBtn).toContainText(/Add [“"]Garam Masala[”"] to Spice Rack/);
+    await emptyAddBtn.click();
+
+    // Input clears and newly added item appears as In Stock in Spice Rack
+    await expect(searchAddInput).toHaveValue("");
+    const garamRow = page.getByTestId("pantry-row-garam masala");
+    await expect(garamRow).toBeVisible();
+    await expect(garamRow).toContainText("spice rack");
+    await expect(
+      garamRow.getByRole("button", { name: "In Stock", exact: true })
+    ).toHaveClass(/bg-emerald-600/);
   });
 });
