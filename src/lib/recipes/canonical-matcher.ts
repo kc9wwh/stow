@@ -35,6 +35,12 @@ const LEADING_DESCRIPTORS_REGEX =
 const TRAILING_DESCRIPTORS_REGEX =
   /\s+(?:to taste|for garnish|for serving|optional|divided|powder|fillets?)$/i;
 
+const SAFE_PANTRY_LEADING_REGEX =
+  /^(?:(?:a\s+)?(?:pinch|dash|splash|handful|squeeze|sprinkle)\s+of|fresh|freshly|chopped|minced|sliced|diced|melted|softened|grated|shredded|cracked|large|medium|small|organic|pure|raw)\s+/i;
+
+const SAFE_PANTRY_TRAILING_REGEX =
+  /\s+(?:to taste|for garnish|for serving|optional|divided)$/i;
+
 export function normalizeIngredientText(raw: string): string {
   let s = raw.trim().toLowerCase();
   for (const [pattern, replacement] of SPELLING_NORMALIZATIONS) {
@@ -76,18 +82,29 @@ function singularizePhrase(phrase: string): string {
     .join(" ");
 }
 
-function stripDescriptors(phrase: string): string {
+function stripWithPatterns(phrase: string, leading: RegExp, trailing: RegExp): string {
   let prev = "";
   let cur = phrase.trim();
   while (cur !== prev) {
     prev = cur;
-    cur = cur.replace(LEADING_DESCRIPTORS_REGEX, "").trim();
-    cur = cur.replace(TRAILING_DESCRIPTORS_REGEX, "").trim();
+    cur = cur.replace(leading, "").trim();
+    cur = cur.replace(trailing, "").trim();
   }
   return cur;
 }
 
-function expandQueryVariants(rawName: string): string[] {
+function stripDescriptors(phrase: string): string {
+  return stripWithPatterns(phrase, LEADING_DESCRIPTORS_REGEX, TRAILING_DESCRIPTORS_REGEX);
+}
+
+function stripSafePantryQualifiers(phrase: string): string {
+  return stripWithPatterns(phrase, SAFE_PANTRY_LEADING_REGEX, SAFE_PANTRY_TRAILING_REGEX);
+}
+
+function expandVariantsWithStripper(
+  rawName: string,
+  stripFn: (phrase: string) => string
+): string[] {
   const base = normalizeIngredientText(rawName);
   if (!base) return [];
 
@@ -98,7 +115,7 @@ function expandQueryVariants(rawName: string): string[] {
   };
 
   pushUnique(base);
-  pushUnique(stripDescriptors(base));
+  pushUnique(stripFn(base));
 
   // Split on " or ", "/", and ","
   const rawSegments = base
@@ -122,11 +139,94 @@ function expandQueryVariants(rawName: string): string[] {
 
     for (const seg of rawSegments) {
       pushUnique(seg);
-      pushUnique(stripDescriptors(seg));
+      pushUnique(stripFn(seg));
     }
   }
 
   return variants;
+}
+
+function expandQueryVariants(rawName: string): string[] {
+  return expandVariantsWithStripper(rawName, stripDescriptors);
+}
+
+/**
+ * Extracts exact and singularized match keys using only non-identity-changing
+ * culinary qualifiers so pantry fallback matching never conflates distinct
+ * ingredients (e.g. garlic vs garlic powder, butter vs peanut butter).
+ */
+export function extractHighPrecisionMatchKeys(rawName: string): {
+  exact: string[];
+  singular: string[];
+} {
+  const exact = expandVariantsWithStripper(rawName, stripSafePantryQualifiers);
+  const singular: string[] = [];
+  for (const variant of exact) {
+    const sing = singularizePhrase(variant);
+    if (sing && !singular.includes(sing)) {
+      singular.push(sing);
+    }
+  }
+  return { exact, singular };
+}
+
+/**
+ * High-precision canonical matcher for pantry fallback & reconciliation.
+ * Runs only exact and singular/plural matching across candidate names/aliases
+ * without Stage-3 token-subset matching or identity-changing descriptor stripping.
+ */
+export function matchPantryCanonicalByName(
+  queryNames: string[],
+  candidates: CanonicalMatchCandidate[]
+): CanonicalMatchCandidate | null {
+  if (queryNames.length === 0 || candidates.length === 0) return null;
+
+  const queryExact: string[] = [];
+  const querySingular: string[] = [];
+  for (const name of queryNames) {
+    if (!name.trim()) continue;
+    const keys = extractHighPrecisionMatchKeys(name);
+    for (const ex of keys.exact) {
+      if (!queryExact.includes(ex)) queryExact.push(ex);
+    }
+    for (const sg of keys.singular) {
+      if (!querySingular.includes(sg)) querySingular.push(sg);
+    }
+  }
+
+  if (queryExact.length === 0) return null;
+
+  const candidateKeys = candidates.map((c) => {
+    const exactSet = new Set<string>();
+    const singularSet = new Set<string>();
+    for (const rawKey of [c.canonicalName, c.displayName, ...c.aliases]) {
+      if (!rawKey.trim()) continue;
+      const keys = extractHighPrecisionMatchKeys(rawKey);
+      for (const ex of keys.exact) exactSet.add(ex);
+      for (const sg of keys.singular) singularSet.add(sg);
+    }
+    return { candidate: c, exactSet, singularSet };
+  });
+
+  // Stage 1: Exact match across high-precision variants
+  for (const qx of queryExact) {
+    for (const entry of candidateKeys) {
+      if (entry.exactSet.has(qx)) {
+        return entry.candidate;
+      }
+    }
+  }
+
+  // Stage 2: Singular/plural match across high-precision variants
+  for (const qs of querySingular) {
+    for (const entry of candidateKeys) {
+      if (entry.singularSet.has(qs)) {
+        return entry.candidate;
+      }
+    }
+  }
+
+  return null;
 }
 
 function tokenize(phrase: string): string[] {
