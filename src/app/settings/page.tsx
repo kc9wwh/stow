@@ -19,6 +19,7 @@ import { normalizeUnit } from "@/lib/pricing/units";
 import { getCatalogPricePerLbCents } from "@/lib/receipts/pricing";
 import { useApp } from "@/components/providers/AppProvider";
 import { BackupRestoreCard } from "@/components/settings/BackupRestoreCard";
+import { NumericInput } from "@/components/ui/NumericInput";
 
 interface StoreAisle {
   id: string;
@@ -128,9 +129,8 @@ export default function SettingsPage() {
     notify(`Updated ${aisle.name} aisle label`);
   };
 
-  const updateCatalogPrice = async (itemId: string, dollarsStr: string) => {
+  const updateCatalogPrice = async (itemId: string, cents: number) => {
     if (!activeStore) return;
-    const cents = Math.round(Number(dollarsStr) * 100);
     if (!Number.isFinite(cents) || cents < 0) return;
     const res = await fetch(`/api/stores/${activeStore.id}/items/${itemId}`, {
       method: "PATCH",
@@ -143,9 +143,8 @@ export default function SettingsPage() {
     }
   };
 
-  const updateCatalogPerLbPrice = async (itemId: string, dollarsStr: string) => {
+  const updateCatalogPerLbPrice = async (itemId: string, cents: number) => {
     if (!activeStore) return;
-    const cents = Math.round(Number(dollarsStr) * 100);
     if (!Number.isFinite(cents) || cents < 0) return;
     const res = await fetch(`/api/stores/${activeStore.id}/items/${itemId}`, {
       method: "PATCH",
@@ -407,24 +406,11 @@ export default function SettingsPage() {
                   <div className="flex items-center gap-1.5">
                     {isLbPack && item.packageQty !== 1 && perLbCents !== null && (
                       <div className="flex items-center gap-1">
-                        <input
+                        <CatalogPriceInput
                           key={`perlb-${item.id}-${item.priceCents}`}
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          defaultValue={(perLbCents / 100).toFixed(2)}
-                          onBlur={(e) => {
-                            const next = Math.round(Number(e.target.value) * 100);
-                            if (
-                              Number.isFinite(next) &&
-                              next >= 0 &&
-                              next !== perLbCents
-                            ) {
-                              updateCatalogPerLbPrice(item.id, e.target.value);
-                            }
-                          }}
-                          aria-label={`Price per lb for ${item.productName}`}
-                          className="w-16 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-right text-xs tabular-nums"
+                          ariaLabel={`Price per lb for ${item.productName}`}
+                          priceCents={perLbCents}
+                          onCommitCents={(cents) => updateCatalogPerLbPrice(item.id, cents)}
                         />
                         <span className="text-[11px] text-[var(--text-secondary)]">/lb</span>
                       </div>
@@ -432,19 +418,11 @@ export default function SettingsPage() {
                     <span className="font-bold tabular-nums">
                       {formatCents(item.priceCents)}
                     </span>
-                    <input
+                    <CatalogPriceInput
                       key={`pack-${item.id}-${item.priceCents}`}
-                      type="number"
-                      step="0.01"
-                      defaultValue={(item.priceCents / 100).toFixed(2)}
-                      onBlur={(e) => {
-                        const next = Math.round(Number(e.target.value) * 100);
-                        if (next !== item.priceCents) {
-                          updateCatalogPrice(item.id, e.target.value);
-                        }
-                      }}
-                      aria-label={`Price for ${item.productName}`}
-                      className="w-16 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-right text-xs tabular-nums"
+                      ariaLabel={`Price for ${item.productName}`}
+                      priceCents={item.priceCents}
+                      onCommitCents={(cents) => updateCatalogPrice(item.id, cents)}
                     />
                   </div>
                 </div>
@@ -648,5 +626,42 @@ export default function SettingsPage() {
         )}
       </section>
     </div>
+  );
+}
+
+function CatalogPriceInput({
+  ariaLabel,
+  priceCents,
+  onCommitCents,
+}: {
+  ariaLabel: string;
+  priceCents: number;
+  onCommitCents: (cents: number) => void;
+}) {
+  const persisted = (priceCents / 100).toFixed(2);
+  const [draft, setDraft] = useState(persisted);
+
+  useEffect(() => {
+    setDraft(persisted);
+  }, [persisted]);
+
+  return (
+    <NumericInput
+      mode="decimal"
+      min={0}
+      formatDecimals={2}
+      value={draft}
+      onValueChange={setDraft}
+      revertOnInvalidBlur={persisted}
+      onCommitValue={(val) => {
+        if (val === null) return;
+        const nextCents = Math.round(val * 100);
+        if (nextCents !== priceCents) {
+          onCommitCents(nextCents);
+        }
+      }}
+      aria-label={ariaLabel}
+      className="w-20 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-right text-xs tabular-nums"
+    />
   );
 }

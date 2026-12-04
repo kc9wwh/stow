@@ -24,6 +24,9 @@ import {
 } from "@/lib/shopping/client-sync";
 import { useApp } from "@/components/providers/AppProvider";
 import { ReceiptScannerModal } from "@/components/shop/ReceiptScannerModal";
+import { NumericInput } from "@/components/ui/NumericInput";
+import { QuantityStepper } from "@/components/ui/QuantityStepper";
+import { parseDollarsToCents, parseNumericDraft } from "@/lib/numeric-input";
 
 interface ShopItem {
   id: string;
@@ -368,11 +371,28 @@ export default function ShopPage() {
     setEditAisleId(item.aisleId ?? data?.aisles[0]?.id ?? "");
   };
 
+  const editPriceParsed = parseDollarsToCents(editPriceDollars);
+  const editQtyParsed = parseNumericDraft(editQty, { mode: "integer", min: 1 });
+  const editFormValid =
+    editPriceParsed.valid &&
+    editPriceParsed.cents !== null &&
+    editQtyParsed.valid &&
+    editQtyParsed.value !== null;
+
   const saveEditItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingItem) return;
-    const cents = Math.round(Number(editPriceDollars) * 100);
-    const qty = Math.max(1, Math.round(Number(editQty) || 1));
+    if (
+      !editPriceParsed.valid ||
+      editPriceParsed.cents === null ||
+      !editQtyParsed.valid ||
+      editQtyParsed.value === null
+    ) {
+      notify("Please enter a valid unit price and quantity (at least 1).", "error");
+      return;
+    }
+    const cents = editPriceParsed.cents;
+    const qty = editQtyParsed.value;
 
     mutationEpochRef.current += 1;
     inFlightMutationsRef.current += 1;
@@ -382,7 +402,7 @@ export default function ShopPage() {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          unitPriceCents: Number.isFinite(cents) && cents >= 0 ? cents : 0,
+          unitPriceCents: cents,
           packagesToBuy: qty,
           aisleId: editAisleId || null,
           updateCatalog: true,
@@ -765,28 +785,36 @@ export default function ShopPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                <label
+                  htmlFor="shop-edit-price"
+                  className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                >
                   Unit Price ($)
                 </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
+                <NumericInput
+                  id="shop-edit-price"
+                  mode="decimal"
+                  min={0}
+                  formatDecimals={2}
                   value={editPriceDollars}
-                  onChange={(e) => setEditPriceDollars(e.target.value)}
+                  onValueChange={setEditPriceDollars}
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm tabular-nums"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                <label
+                  htmlFor="shop-edit-qty"
+                  className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                >
                   Packages
                 </label>
-                <input
-                  type="number"
-                  min="1"
+                <QuantityStepper
+                  id="shop-edit-qty"
                   value={editQty}
-                  onChange={(e) => setEditQty(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm tabular-nums"
+                  onValueChange={setEditQty}
+                  min={1}
+                  ariaLabel="Packages"
+                  data-testid="shop-edit-qty"
                 />
               </div>
             </div>
@@ -818,7 +846,8 @@ export default function ShopPage() {
               </button>
               <button
                 type="submit"
-                className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white"
+                disabled={!editFormValid}
+                className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
               >
                 Save Update
               </button>

@@ -3,12 +3,14 @@
 import React, { useState } from "react";
 import { AlertTriangle, Camera, CheckCircle2, Receipt, Sparkles, X } from "lucide-react";
 import { fileToImageInput, formatCents } from "@/lib/format";
+import { parseDollarsToCents, parseNumericDraft } from "@/lib/numeric-input";
 import { formatQty } from "@/lib/pricing/units";
 import {
   normalizeReceiptPriceForCatalog,
   type ReceiptPricingBasis,
 } from "@/lib/receipts/pricing";
 import { useApp } from "@/components/providers/AppProvider";
+import { NumericInput } from "@/components/ui/NumericInput";
 
 interface CatalogOption {
   storeItemId: string;
@@ -183,6 +185,8 @@ export function ReceiptScannerModal({
     await runScan([img]);
   };
 
+  const totalResult = parseDollarsToCents(actualTotalDollars);
+
   const updateLine = (idx: number, updater: (row: ScannedLine) => ScannedLine) => {
     setLines((prev) =>
       prev ? prev.map((row, rIdx) => (rIdx === idx ? updater(row) : row)) : prev
@@ -191,9 +195,13 @@ export function ReceiptScannerModal({
 
   const handleConfirmSave = async () => {
     if (!lines) return;
+    if (!totalResult.valid || totalResult.cents === null) {
+      notify("Please enter a valid receipt total.", "error");
+      return;
+    }
     setSaving(true);
     try {
-      const actualTotalCents = Math.round(Number(actualTotalDollars || 0) * 100);
+      const actualTotalCents = totalResult.cents;
       const res = await fetch("/api/trips", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -321,14 +329,19 @@ export function ReceiptScannerModal({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                <label
+                  htmlFor="receipt-actual-total"
+                  className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                >
                   Actual Receipt Total ($)
                 </label>
-                <input
-                  type="number"
-                  step="0.01"
+                <NumericInput
+                  id="receipt-actual-total"
+                  mode="decimal"
+                  min={0}
+                  formatDecimals={2}
                   value={actualTotalDollars}
-                  onChange={(e) => setActualTotalDollars(e.target.value)}
+                  onValueChange={setActualTotalDollars}
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm font-bold tabular-nums"
                 />
               </div>
@@ -520,19 +533,20 @@ export function ReceiptScannerModal({
                             <label className="mb-0.5 block text-[10px] text-[var(--text-secondary)]">
                               Qty
                             </label>
-                            <input
-                              type="number"
-                              step="1"
-                              min="0.01"
+                            <NumericInput
+                              mode="decimal"
+                              min={0.01}
                               aria-label={`Quantity for ${line.rawLabel}`}
                               value={line.quantityInput}
-                              onChange={(e) => {
-                                const raw = e.target.value;
-                                const parsed = Number(raw);
+                              onValueChange={(raw) => {
+                                const parsed = parseNumericDraft(raw, {
+                                  mode: "decimal",
+                                  min: 0.01,
+                                });
                                 updateLine(idx, (row) => {
                                   const nextQty =
-                                    Number.isFinite(parsed) && parsed > 0
-                                      ? parsed
+                                    parsed.valid && parsed.value !== null
+                                      ? parsed.value
                                       : row.quantity;
                                   const nextUnitPriceCents =
                                     nextQty > 1
@@ -554,19 +568,18 @@ export function ReceiptScannerModal({
                             <label className="mb-0.5 block text-[10px] text-[var(--text-secondary)]">
                               Total ($)
                             </label>
-                            <input
-                              type="number"
-                              step="0.01"
-                              min="0"
+                            <NumericInput
+                              mode="decimal"
+                              min={0}
+                              formatDecimals={2}
                               aria-label={`Total price for ${line.rawLabel}`}
                               value={line.totalPriceInput}
-                              onChange={(e) => {
-                                const raw = e.target.value;
-                                const parsed = Number(raw);
+                              onValueChange={(raw) => {
+                                const parsed = parseDollarsToCents(raw);
                                 updateLine(idx, (row) => {
                                   const nextPriceCents =
-                                    raw.trim() !== "" && Number.isFinite(parsed) && parsed >= 0
-                                      ? Math.round(parsed * 100)
+                                    parsed.valid && parsed.cents !== null
+                                      ? parsed.cents
                                       : row.priceCents;
                                   const nextUnitPriceCents =
                                     row.quantity > 1
@@ -591,20 +604,22 @@ export function ReceiptScannerModal({
                             <label className="mb-0.5 block text-[10px] text-[var(--text-secondary)]">
                               Weight ({rateUnit})
                             </label>
-                            <input
-                              type="number"
-                              step="0.01"
-                              min="0.01"
+                            <NumericInput
+                              mode="decimal"
+                              min={0.01}
+                              allowEmpty
                               placeholder="0.00"
                               aria-label={`Weight (${rateUnit}) for ${line.rawLabel}`}
                               value={line.weightInput}
-                              onChange={(e) => {
-                                const raw = e.target.value;
-                                const parsed = Number(raw);
+                              onValueChange={(raw) => {
+                                const parsed = parseNumericDraft(raw, {
+                                  mode: "decimal",
+                                  min: 0.01,
+                                });
                                 updateLine(idx, (row) => {
                                   const nextWeight =
-                                    raw.trim() !== "" && Number.isFinite(parsed) && parsed > 0
-                                      ? parsed
+                                    parsed.valid && parsed.value !== null
+                                      ? parsed.value
                                       : null;
                                   const nextPriceCents =
                                     nextWeight !== null && row.unitPriceCents !== null
@@ -629,20 +644,20 @@ export function ReceiptScannerModal({
                             <label className="mb-0.5 block text-[10px] text-[var(--text-secondary)]">
                               Rate ($/{rateUnit})
                             </label>
-                            <input
-                              type="number"
-                              step="0.01"
-                              min="0"
+                            <NumericInput
+                              mode="decimal"
+                              min={0}
+                              allowEmpty
+                              formatDecimals={2}
                               placeholder="0.00"
                               aria-label={`Rate ($/${rateUnit}) for ${line.rawLabel}`}
                               value={line.unitPriceInput}
-                              onChange={(e) => {
-                                const raw = e.target.value;
-                                const parsed = Number(raw);
+                              onValueChange={(raw) => {
+                                const parsed = parseDollarsToCents(raw);
                                 updateLine(idx, (row) => {
                                   const nextUnitPriceCents =
-                                    raw.trim() !== "" && Number.isFinite(parsed) && parsed >= 0
-                                      ? Math.round(parsed * 100)
+                                    parsed.valid && parsed.cents !== null
+                                      ? parsed.cents
                                       : null;
                                   const nextPriceCents =
                                     nextUnitPriceCents !== null &&
@@ -671,19 +686,18 @@ export function ReceiptScannerModal({
                             <label className="mb-0.5 block text-[10px] text-[var(--text-secondary)]">
                               Total ($)
                             </label>
-                            <input
-                              type="number"
-                              step="0.01"
-                              min="0"
+                            <NumericInput
+                              mode="decimal"
+                              min={0}
+                              formatDecimals={2}
                               aria-label={`Total price for ${line.rawLabel}`}
                               value={line.totalPriceInput}
-                              onChange={(e) => {
-                                const raw = e.target.value;
-                                const parsed = Number(raw);
+                              onValueChange={(raw) => {
+                                const parsed = parseDollarsToCents(raw);
                                 updateLine(idx, (row) => {
                                   const nextPriceCents =
-                                    raw.trim() !== "" && Number.isFinite(parsed) && parsed >= 0
-                                      ? Math.round(parsed * 100)
+                                    parsed.valid && parsed.cents !== null
+                                      ? parsed.cents
                                       : row.priceCents;
                                   const nextUnitPriceCents =
                                     row.weight !== null && row.weight > 0
@@ -811,7 +825,7 @@ export function ReceiptScannerModal({
               <button
                 type="button"
                 onClick={handleConfirmSave}
-                disabled={saving}
+                disabled={saving || !totalResult.valid}
                 data-testid="confirm-receipt-save"
                 className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
               >
