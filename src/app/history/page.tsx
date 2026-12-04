@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Calendar, Copy, Plus, RotateCcw, Star, TrendingUp } from "lucide-react";
 import { formatCents, formatShortDate, getMondayIso } from "@/lib/format";
+import { parseDollarsToCents } from "@/lib/numeric-input";
 import { useApp } from "@/components/providers/AppProvider";
+import { NumericInput } from "@/components/ui/NumericInput";
 
 interface HistoryPlan {
   id: string;
@@ -91,11 +93,17 @@ export default function HistoryPage() {
     }
   };
 
+  const actualResult = parseDollarsToCents(manualActual);
+  const estResult = parseDollarsToCents(manualEst, { allowEmpty: true });
+
   const handleLogManualTrip = async (e: React.FormEvent) => {
     e.preventDefault();
-    const actualCents = Math.round(Number(manualActual) * 100);
-    const estCents = manualEst ? Math.round(Number(manualEst) * 100) : null;
-    if (!Number.isFinite(actualCents) || actualCents < 0) return;
+    if (!actualResult.valid || actualResult.cents === null || !estResult.valid) {
+      notify("Please enter valid trip amounts.", "error");
+      return;
+    }
+    const actualCents = actualResult.cents;
+    const estCents = estResult.cents;
 
     const res = await fetch("/api/trips", {
       method: "POST",
@@ -260,27 +268,33 @@ export default function HistoryPage() {
                   className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-xs"
                   required
                 />
-                <input
-                  type="number"
-                  step="0.01"
+                <NumericInput
+                  mode="decimal"
+                  min={0}
+                  allowEmpty
+                  formatDecimals={2}
                   placeholder="Est ($)"
+                  aria-label="Estimated spend ($)"
                   value={manualEst}
-                  onChange={(e) => setManualEst(e.target.value)}
+                  onValueChange={setManualEst}
                   className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-xs tabular-nums"
                 />
                 <div className="flex gap-1">
-                  <input
-                    type="number"
-                    step="0.01"
+                  <NumericInput
+                    mode="decimal"
+                    min={0}
+                    formatDecimals={2}
                     placeholder="Paid ($)"
+                    aria-label="Actual paid ($)"
                     value={manualActual}
-                    onChange={(e) => setManualActual(e.target.value)}
+                    onValueChange={setManualActual}
                     className="min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-xs tabular-nums"
                     required
                   />
                   <button
                     type="submit"
-                    className="rounded-xl bg-emerald-600 px-2.5 text-xs font-bold text-white"
+                    disabled={!actualResult.valid || !estResult.valid}
+                    className="rounded-xl bg-emerald-600 px-2.5 text-xs font-bold text-white disabled:opacity-50"
                   >
                     Save
                   </button>

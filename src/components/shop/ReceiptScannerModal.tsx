@@ -3,7 +3,9 @@
 import React, { useState } from "react";
 import { Camera, CheckCircle2, Receipt, Sparkles, X } from "lucide-react";
 import { fileToImageInput, formatCents } from "@/lib/format";
+import { parseDollarsToCents } from "@/lib/numeric-input";
 import { useApp } from "@/components/providers/AppProvider";
+import { NumericInput } from "@/components/ui/NumericInput";
 
 interface CatalogOption {
   storeItemId: string;
@@ -90,11 +92,17 @@ export function ReceiptScannerModal({
     await runScan([img]);
   };
 
+  const totalResult = parseDollarsToCents(actualTotalDollars);
+
   const handleConfirmSave = async () => {
     if (!lines) return;
+    if (!totalResult.valid || totalResult.cents === null) {
+      notify("Please enter a valid receipt total.", "error");
+      return;
+    }
     setSaving(true);
     try {
-      const actualTotalCents = Math.round(Number(actualTotalDollars || 0) * 100);
+      const actualTotalCents = totalResult.cents;
       const res = await fetch("/api/trips", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -205,14 +213,19 @@ export function ReceiptScannerModal({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                <label
+                  htmlFor="receipt-actual-total"
+                  className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                >
                   Actual Receipt Total ($)
                 </label>
-                <input
-                  type="number"
-                  step="0.01"
+                <NumericInput
+                  id="receipt-actual-total"
+                  mode="decimal"
+                  min={0}
+                  formatDecimals={2}
                   value={actualTotalDollars}
-                  onChange={(e) => setActualTotalDollars(e.target.value)}
+                  onValueChange={setActualTotalDollars}
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm font-bold tabular-nums"
                 />
               </div>
@@ -361,7 +374,7 @@ export function ReceiptScannerModal({
               <button
                 type="button"
                 onClick={handleConfirmSave}
-                disabled={saving}
+                disabled={saving || !totalResult.valid}
                 data-testid="confirm-receipt-save"
                 className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
               >

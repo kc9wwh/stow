@@ -67,8 +67,8 @@ test.describe.serial("Stow v0.1 End-to-End Verification", () => {
 
     await page.getByRole("button", { name: "+ Price toasted sesame seeds" }).click();
     const modal = page.locator("form").filter({ hasText: "Save & Recalculate" });
-    await modal.locator('input[type="number"]').nth(0).fill("2.49");
-    await modal.locator('input[type="number"]').nth(1).fill("1");
+    await modal.getByLabel("Price (USD)").fill("2.49");
+    await modal.getByLabel("Pkg Qty").fill("1");
     await modal.locator("select").nth(1).selectOption("oz");
     await modal.getByPlaceholder("2 oz jar").fill("2 oz jar");
     await modal.getByRole("button", { name: "Save & Recalculate" }).click();
@@ -186,5 +186,67 @@ test.describe.serial("Stow v0.1 End-to-End Verification", () => {
     await expect(
       page.getByRole("link", { name: /Weeknight Skillet Chicken/i })
     ).toBeVisible();
+  });
+
+  test("8. Numeric inputs allow clearing default 1, support quantity steppers, and prevent Settings $0.00 overwrite", async ({
+    page,
+  }) => {
+    // 1. Shop Edit Modal: clear default 1, type 2 (not 12), step 2 -> 3 -> 2, save
+    await page.goto("/shop");
+    await page
+      .getByPlaceholder("Quick add item (e.g., Paper towels)...")
+      .fill("Paper towels");
+    await page.getByLabel("Add manual item").click();
+    await page.getByRole("button", { name: "Edit Paper towels" }).click();
+
+    const packagesInput = page.getByRole("textbox", { name: "Packages", exact: true });
+    await packagesInput.click();
+    await packagesInput.press("Backspace");
+    await expect(packagesInput).toHaveValue("");
+    await expect(page.getByRole("button", { name: "Save Update" })).toBeDisabled();
+
+    await packagesInput.fill("2");
+    await expect(packagesInput).toHaveValue("2");
+    await page.getByRole("button", { name: "Increase packages" }).click();
+    await expect(packagesInput).toHaveValue("3");
+    await page.getByRole("button", { name: "Decrease packages" }).click();
+    await expect(packagesInput).toHaveValue("2");
+
+    await page.getByRole("button", { name: "Save Update" }).click();
+    await expect(page.getByText("Edit In-Aisle Details")).toBeHidden();
+    await expect(page.getByText(/2 × 1 item/)).toBeVisible();
+
+    // 2. Recipe Import Modal: clear Servings, verify save disabled, type 2, step up to 3
+    await page.goto("/recipes");
+    await page.getByTestId("open-recipe-import").click();
+    await page.getByRole("button", { name: "Manual" }).click();
+    await page.getByRole("button", { name: "Open Blank Recipe Editor" }).click();
+
+    const servingsInput = page.getByRole("textbox", { name: "Servings", exact: true });
+    await servingsInput.fill("");
+    await expect(servingsInput).toHaveValue("");
+    await expect(page.getByTestId("confirm-save-recipe")).toBeDisabled();
+
+    await servingsInput.fill("2");
+    await expect(servingsInput).toHaveValue("2");
+    await page.getByRole("button", { name: "Increase servings" }).click();
+    await expect(servingsInput).toHaveValue("3");
+
+    // 3. Settings Catalog Price: clearing and blurring must revert rather than overwrite to $0.00
+    await page.goto("/settings");
+    const firstPriceInput = page.locator('input[aria-label^="Price for "]').first();
+    await expect(firstPriceInput).toBeVisible();
+    const originalValue = await firstPriceInput.inputValue();
+    expect(Number(originalValue)).toBeGreaterThan(0);
+
+    await firstPriceInput.fill("");
+    await expect(firstPriceInput).toHaveValue("");
+    await firstPriceInput.blur();
+    await expect(firstPriceInput).toHaveValue(originalValue);
+
+    await page.reload();
+    await expect(page.locator('input[aria-label^="Price for "]').first()).toHaveValue(
+      originalValue
+    );
   });
 });

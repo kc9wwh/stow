@@ -17,6 +17,7 @@ import {
 import { formatCents } from "@/lib/format";
 import { useApp } from "@/components/providers/AppProvider";
 import { BackupRestoreCard } from "@/components/settings/BackupRestoreCard";
+import { NumericInput } from "@/components/ui/NumericInput";
 
 interface StoreAisle {
   id: string;
@@ -124,9 +125,8 @@ export default function SettingsPage() {
     notify(`Updated ${aisle.name} aisle label`);
   };
 
-  const updateCatalogPrice = async (itemId: string, dollarsStr: string) => {
+  const updateCatalogPrice = async (itemId: string, cents: number) => {
     if (!activeStore) return;
-    const cents = Math.round(Number(dollarsStr) * 100);
     if (!Number.isFinite(cents) || cents < 0) return;
     const res = await fetch(`/api/stores/${activeStore.id}/items/${itemId}`, {
       method: "PATCH",
@@ -379,18 +379,10 @@ export default function SettingsPage() {
                   <span className="font-bold tabular-nums">
                     {formatCents(item.priceCents)}
                   </span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    defaultValue={(item.priceCents / 100).toFixed(2)}
-                    onBlur={(e) => {
-                      const next = Math.round(Number(e.target.value) * 100);
-                      if (next !== item.priceCents) {
-                        updateCatalogPrice(item.id, e.target.value);
-                      }
-                    }}
-                    aria-label={`Price for ${item.productName}`}
-                    className="w-16 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-right text-xs tabular-nums"
+                  <CatalogPriceInput
+                    productName={item.productName}
+                    priceCents={item.priceCents}
+                    onCommitCents={(cents) => updateCatalogPrice(item.id, cents)}
                   />
                 </div>
               </div>
@@ -593,5 +585,42 @@ export default function SettingsPage() {
         )}
       </section>
     </div>
+  );
+}
+
+function CatalogPriceInput({
+  productName,
+  priceCents,
+  onCommitCents,
+}: {
+  productName: string;
+  priceCents: number;
+  onCommitCents: (cents: number) => void;
+}) {
+  const persisted = (priceCents / 100).toFixed(2);
+  const [draft, setDraft] = useState(persisted);
+
+  useEffect(() => {
+    setDraft(persisted);
+  }, [persisted]);
+
+  return (
+    <NumericInput
+      mode="decimal"
+      min={0}
+      formatDecimals={2}
+      value={draft}
+      onValueChange={setDraft}
+      revertOnInvalidBlur={persisted}
+      onCommitValue={(val) => {
+        if (val === null) return;
+        const nextCents = Math.round(val * 100);
+        if (nextCents !== priceCents) {
+          onCommitCents(nextCents);
+        }
+      }}
+      aria-label={`Price for ${productName}`}
+      className="w-20 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-right text-xs tabular-nums"
+    />
   );
 }

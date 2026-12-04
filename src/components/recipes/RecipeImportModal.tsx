@@ -4,7 +4,10 @@ import React, { useState } from "react";
 import { Camera, FileText, Globe, PenLine, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { fileToImageInput } from "@/lib/format";
 import { parseIngredientLine } from "@/lib/recipes/ingredient-parser";
+import { parseNumericDraft } from "@/lib/numeric-input";
 import { useApp } from "@/components/providers/AppProvider";
+import { NumericInput } from "@/components/ui/NumericInput";
+import { QuantityStepper } from "@/components/ui/QuantityStepper";
 
 type ImportTab = "photo" | "url" | "text" | "manual";
 
@@ -49,12 +52,25 @@ export function RecipeImportModal({
   const [rawText, setRawText] = useState("");
   const [usedMock, setUsedMock] = useState(false);
   const [draft, setDraft] = useState<DraftRecipe | null>(null);
+  const [servingsInput, setServingsInput] = useState("4");
+  const [prepTimeInput, setPrepTimeInput] = useState("");
+  const [cookTimeInput, setCookTimeInput] = useState("");
   const [newIngLine, setNewIngLine] = useState("");
 
   if (!open) return null;
 
+  const loadDraft = (next: DraftRecipe) => {
+    setDraft(next);
+    setServingsInput(String(next.servings));
+    setPrepTimeInput(next.prepTimeMinutes !== null ? String(next.prepTimeMinutes) : "");
+    setCookTimeInput(next.cookTimeMinutes !== null ? String(next.cookTimeMinutes) : "");
+  };
+
   const reset = () => {
     setDraft(null);
+    setServingsInput("4");
+    setPrepTimeInput("");
+    setCookTimeInput("");
     setUrlInput("");
     setRawText("");
     setUsedMock(false);
@@ -77,7 +93,7 @@ export function RecipeImportModal({
       if (!res.ok) throw new Error(json.error || "Extraction failed");
 
       setUsedMock(Boolean(json.aiStatus?.isMock));
-      setDraft({
+      loadDraft({
         title: json.recipe.title,
         description: json.recipe.description ?? "",
         servings: json.recipe.servings ?? 4,
@@ -119,7 +135,7 @@ export function RecipeImportModal({
       if (!res.ok) throw new Error(json.error || "URL import failed");
 
       setUsedMock(json.method === "ai_fallback" && Boolean(json.aiStatus?.isMock));
-      setDraft({
+      loadDraft({
         title: json.recipe.title,
         description: json.recipe.description ?? "",
         servings: json.recipe.servings ?? 4,
@@ -154,7 +170,7 @@ export function RecipeImportModal({
       if (!res.ok) throw new Error(json.error || "Text parsing failed");
 
       setUsedMock(Boolean(json.aiStatus?.isMock));
-      setDraft({
+      loadDraft({
         title: json.recipe.title,
         description: json.recipe.description ?? "",
         servings: json.recipe.servings ?? 4,
@@ -177,7 +193,7 @@ export function RecipeImportModal({
 
   const startManualDraft = () => {
     setUsedMock(false);
-    setDraft({
+    loadDraft({
       title: "",
       description: "",
       servings: 4,
@@ -220,6 +236,18 @@ export function RecipeImportModal({
     setNewIngLine("");
   };
 
+  const servingsParsed = parseNumericDraft(servingsInput, { mode: "integer", min: 1 });
+  const prepParsed = parseNumericDraft(prepTimeInput, {
+    mode: "integer",
+    min: 0,
+    allowEmpty: true,
+  });
+  const cookParsed = parseNumericDraft(cookTimeInput, {
+    mode: "integer",
+    min: 0,
+    allowEmpty: true,
+  });
+
   const handleSaveRecipe = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanedInstructions = draft
@@ -237,6 +265,15 @@ export function RecipeImportModal({
       );
       return;
     }
+    if (
+      !servingsParsed.valid ||
+      servingsParsed.value === null ||
+      !prepParsed.valid ||
+      !cookParsed.valid
+    ) {
+      notify("Please enter valid servings (at least 1) and times.", "error");
+      return;
+    }
 
     setSaving(true);
     try {
@@ -246,6 +283,9 @@ export function RecipeImportModal({
         body: JSON.stringify({
           ...draft,
           title: draft.title.trim(),
+          servings: servingsParsed.value,
+          prepTimeMinutes: prepParsed.value,
+          cookTimeMinutes: cookParsed.value,
           instructions: cleanedInstructions,
           createdByUserId: activeUser?.id ?? null,
         }),
@@ -422,52 +462,54 @@ export function RecipeImportModal({
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-[1.35fr_1fr_1fr] gap-2">
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                <label
+                  htmlFor="recipe-draft-servings"
+                  className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                >
                   Servings
                 </label>
-                <input
-                  type="number"
-                  min="1"
-                  value={draft.servings}
-                  onChange={(e) =>
-                    setDraft({ ...draft, servings: Math.max(1, Number(e.target.value) || 1) })
-                  }
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm tabular-nums"
+                <QuantityStepper
+                  id="recipe-draft-servings"
+                  value={servingsInput}
+                  onValueChange={setServingsInput}
+                  min={1}
+                  ariaLabel="Servings"
+                  data-testid="recipe-servings-stepper"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                <label
+                  htmlFor="recipe-draft-prep"
+                  className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                >
                   Prep (min)
                 </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={draft.prepTimeMinutes ?? ""}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      prepTimeMinutes: e.target.value ? Number(e.target.value) : null,
-                    })
-                  }
+                <NumericInput
+                  id="recipe-draft-prep"
+                  mode="integer"
+                  min={0}
+                  allowEmpty
+                  value={prepTimeInput}
+                  onValueChange={setPrepTimeInput}
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm tabular-nums"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                <label
+                  htmlFor="recipe-draft-cook"
+                  className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                >
                   Cook (min)
                 </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={draft.cookTimeMinutes ?? ""}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      cookTimeMinutes: e.target.value ? Number(e.target.value) : null,
-                    })
-                  }
+                <NumericInput
+                  id="recipe-draft-cook"
+                  mode="integer"
+                  min={0}
+                  allowEmpty
+                  value={cookTimeInput}
+                  onValueChange={setCookTimeInput}
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm tabular-nums"
                 />
               </div>
@@ -570,7 +612,12 @@ export function RecipeImportModal({
               </button>
               <button
                 type="submit"
-                disabled={saving}
+                disabled={
+                  saving ||
+                  !servingsParsed.valid ||
+                  !prepParsed.valid ||
+                  !cookParsed.valid
+                }
                 data-testid="confirm-save-recipe"
                 className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
               >
