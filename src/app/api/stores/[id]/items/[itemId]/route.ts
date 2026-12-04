@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { storeItems } from "@/db/schema";
+import { convertPerLbToCatalogPackageCents } from "@/lib/receipts/pricing";
 import { STORE_UNITS } from "@/lib/stores/schema";
 
 const PatchStoreItemSchema = z.object({
@@ -12,6 +13,7 @@ const PatchStoreItemSchema = z.object({
   packageQty: z.number().positive().optional(),
   packageUnit: z.enum(STORE_UNITS).optional(),
   priceCents: z.number().int().min(0).optional(),
+  pricePerLbCents: z.number().int().min(0).optional(),
 });
 
 export async function PATCH(
@@ -33,18 +35,37 @@ export async function PATCH(
       return NextResponse.json({ error: "Store item not found" }, { status: 404 });
     }
 
+    const nextPackageQty = body.packageQty ?? existing.packageQty;
+    const nextPackageUnit = body.packageUnit ?? existing.packageUnit;
+    let nextPriceCents = body.priceCents;
+
+    if (nextPriceCents === undefined && body.pricePerLbCents !== undefined) {
+      const converted = convertPerLbToCatalogPackageCents(
+        body.pricePerLbCents,
+        nextPackageQty,
+        nextPackageUnit
+      );
+      if (converted === null) {
+        return NextResponse.json(
+          { error: "Per-lb pricing is only supported for weight-based catalog items." },
+          { status: 400 }
+        );
+      }
+      nextPriceCents = converted;
+    }
+
     const now = new Date().toISOString();
     const updated = {
       aisleId: body.aisleId ?? existing.aisleId,
       productName: body.productName ?? existing.productName,
       packageLabel: body.packageLabel ?? existing.packageLabel,
-      packageQty: body.packageQty ?? existing.packageQty,
-      packageUnit: body.packageUnit ?? existing.packageUnit,
-      priceCents: body.priceCents ?? existing.priceCents,
+      packageQty: nextPackageQty,
+      packageUnit: nextPackageUnit,
+      priceCents: nextPriceCents ?? existing.priceCents,
       priceSource:
-        body.priceCents !== undefined ? ("manual" as const) : existing.priceSource,
+        nextPriceCents !== undefined ? ("manual" as const) : existing.priceSource,
       lastPriceUpdatedAt:
-        body.priceCents !== undefined ? now : existing.lastPriceUpdatedAt,
+        nextPriceCents !== undefined ? now : existing.lastPriceUpdatedAt,
     };
 
     db.update(storeItems).set(updated).where(eq(storeItems.id, itemId)).run();
