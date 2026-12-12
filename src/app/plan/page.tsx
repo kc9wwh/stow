@@ -16,11 +16,14 @@ import {
   ChevronDown,
   ChevronUp,
   Layers,
+  Wallet,
+  X,
 } from "lucide-react";
 import { formatCents, formatShortDate, getMondayIso } from "@/lib/format";
 import { parseNumericDraft } from "@/lib/numeric-input";
 import type { MealPlanPricingResult } from "@/lib/pricing/types";
 import { useApp } from "@/components/providers/AppProvider";
+import { BudgetPlannerModal } from "@/components/plan/BudgetPlannerModal";
 import { QuickAddStoreItemModal } from "@/components/stores/QuickAddStoreItemModal";
 import { QuantityStepper } from "@/components/ui/QuantityStepper";
 
@@ -43,7 +46,12 @@ interface PlanEntry {
 }
 
 interface PlanResponse {
-  plan: { id: string; weekStartDate: string; title: string };
+  plan: {
+    id: string;
+    weekStartDate: string;
+    title: string;
+    targetBudgetCents: number | null;
+  };
   store: { id: string; name: string; location: string };
   entries: PlanEntry[];
   pricing: MealPlanPricingResult;
@@ -68,6 +76,7 @@ export default function PlanPage() {
   const [showPantryCovered, setShowPantryCovered] = useState(false);
   const [showPooledList, setShowPooledList] = useState(true);
   const [addMealOpen, setAddMealOpen] = useState(false);
+  const [budgetModalOpen, setBudgetModalOpen] = useState(false);
   const [recipeOptions, setRecipeOptions] = useState<RecipeOption[]>([]);
   const [selectedRecipeId, setSelectedRecipeId] = useState("");
   const [selectedDay, setSelectedDay] = useState(0);
@@ -248,7 +257,25 @@ export default function PlanPage() {
     setWeekStart((prev) => getMondayIso(offset, prev));
   };
 
+  const handleClearTargetBudget = async () => {
+    if (!data) return;
+    const res = await fetch(`/api/meal-plans/${data.plan.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ targetBudgetCents: null }),
+    });
+    if (res.ok) {
+      notify("Cleared weekly target budget", "info");
+      await loadPlan();
+    }
+  };
+
   const pricing = data?.pricing;
+  const targetBudgetCents = data?.plan.targetBudgetCents ?? null;
+  const budgetDeltaCents =
+    targetBudgetCents !== null && pricing
+      ? targetBudgetCents - pricing.estimatedCheckoutCents
+      : null;
 
   return (
     <div className="space-y-4">
@@ -315,6 +342,34 @@ export default function PlanPage() {
           </div>
         </div>
 
+        {/* Target Budget Progress */}
+        {targetBudgetCents !== null && budgetDeltaCents !== null && (
+          <div
+            data-testid="plan-target-budget-banner"
+            className={`mt-3 flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold ${
+              budgetDeltaCents >= 0
+                ? "bg-white/15 text-emerald-50"
+                : "bg-amber-400/25 text-amber-50"
+            }`}
+          >
+            <span className="flex items-center gap-1.5 tabular-nums">
+              <Wallet className="h-3.5 w-3.5" />
+              Target Budget {formatCents(targetBudgetCents)} ·{" "}
+              {budgetDeltaCents >= 0
+                ? `${formatCents(budgetDeltaCents)} under budget`
+                : `${formatCents(Math.abs(budgetDeltaCents))} over budget`}
+            </span>
+            <button
+              type="button"
+              onClick={handleClearTargetBudget}
+              aria-label="Clear target budget"
+              className="rounded-md p-0.5 text-white/80 hover:bg-white/15 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* Unpriced Indicator inside Hero */}
         {pricing && pricing.unpricedCount > 0 && (
           <div className="mt-3 flex items-center justify-between rounded-xl bg-amber-400/20 px-3 py-2 text-xs font-medium text-amber-50">
@@ -325,7 +380,7 @@ export default function PlanPage() {
           </div>
         )}
 
-        <div className="mt-4 flex gap-2">
+        <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
             onClick={openAddMeal}
@@ -333,6 +388,16 @@ export default function PlanPage() {
           >
             <Plus className="h-4 w-4" />
             Add Meal
+          </button>
+          <button
+            type="button"
+            onClick={() => setBudgetModalOpen(true)}
+            disabled={!data}
+            data-testid="open-budget-planner-btn"
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-white/20 px-3 py-2.5 text-sm font-semibold text-white hover:bg-white/30 disabled:opacity-60"
+          >
+            <Wallet className="h-4 w-4" />
+            Budget Plan
           </button>
           <button
             type="button"
@@ -741,6 +806,19 @@ export default function PlanPage() {
           initialDisplayName={quickPriceTarget.displayName}
           onClose={() => setQuickPriceTarget(null)}
           onSaved={loadPlan}
+        />
+      )}
+
+      {data && (
+        <BudgetPlannerModal
+          open={budgetModalOpen}
+          planId={data.plan.id}
+          existingEntryCount={data.entries.length}
+          initialTargetBudgetCents={data.plan.targetBudgetCents}
+          dayNames={DAY_NAMES}
+          onClose={() => setBudgetModalOpen(false)}
+          onApplied={loadPlan}
+          notify={notify}
         />
       )}
     </div>

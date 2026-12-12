@@ -394,4 +394,51 @@ describe("Stow Backup & Restore", () => {
     expect(legacyRestored?.unitPriceCents).toBeNull();
     expect(legacyRestored?.weight).toBeNull();
   });
+
+  it("preserves mealPlans targetBudgetCents and imports legacy backups missing targetBudgetCents", () => {
+    const src = createTestDb();
+    seedDatabaseIfEmpty(src.db);
+
+    const activePlan = src.db
+      .select()
+      .from(schema.mealPlans)
+      .where(eq(schema.mealPlans.status, "active"))
+      .get()!;
+    src.db
+      .update(schema.mealPlans)
+      .set({ targetBudgetCents: 3500 })
+      .where(eq(schema.mealPlans.id, activePlan.id))
+      .run();
+
+    const backup = exportStowBackup(src.db, {
+      includeUploads: false,
+      uploadsDir: src.uploadsDir,
+    });
+
+    const dst = createTestDb();
+    importStowBackup(dst.db, backup, { uploadsDir: dst.uploadsDir });
+    const restoredPlan = dst.db
+      .select()
+      .from(schema.mealPlans)
+      .where(eq(schema.mealPlans.id, activePlan.id))
+      .get();
+    expect(restoredPlan?.targetBudgetCents).toBe(3500);
+
+    // Simulate legacy backup missing targetBudgetCents
+    const legacyBackup = structuredClone(backup) as unknown as {
+      data: { mealPlans: Array<Record<string, unknown>> };
+    };
+    for (const plan of legacyBackup.data.mealPlans) {
+      delete plan.targetBudgetCents;
+    }
+
+    const legacyDst = createTestDb();
+    importStowBackup(legacyDst.db, legacyBackup, { uploadsDir: legacyDst.uploadsDir });
+    const legacyPlan = legacyDst.db
+      .select()
+      .from(schema.mealPlans)
+      .where(eq(schema.mealPlans.id, activePlan.id))
+      .get();
+    expect(legacyPlan?.targetBudgetCents).toBeNull();
+  });
 });

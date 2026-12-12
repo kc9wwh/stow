@@ -133,6 +133,7 @@ const SCHEMA_STATEMENTS = [
     week_start_date TEXT NOT NULL UNIQUE,
     title TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'active',
+    target_budget_cents INTEGER,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );`,
@@ -270,6 +271,15 @@ export function runMigrations(sqlite: Database.Database): void {
     if (!tripItemCols.some((c) => c.name === "weight")) {
       sqlite.exec(
         "ALTER TABLE grocery_trip_items ADD COLUMN weight REAL;"
+      );
+    }
+
+    const mealPlanCols = sqlite
+      .prepare("PRAGMA table_info(meal_plans)")
+      .all() as Array<{ name: string }>;
+    if (!mealPlanCols.some((c) => c.name === "target_budget_cents")) {
+      sqlite.exec(
+        "ALTER TABLE meal_plans ADD COLUMN target_budget_cents INTEGER;"
       );
     }
 

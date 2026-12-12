@@ -187,6 +187,7 @@ export const mealPlans = sqliteTable("meal_plans", {
   weekStartDate: text("week_start_date").notNull().unique(),
   title: text("title").notNull().default(""),
   status: text("status").$type<"active" | "archived">().notNull().default("active"),
+  targetBudgetCents: integer("target_budget_cents"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 });

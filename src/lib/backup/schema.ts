@@ -132,6 +132,7 @@ export const BackupMealPlanSchema = z.object({
   weekStartDate: z.string().min(4),
   title: z.string().default(""),
   status: z.enum(["active", "archived"]).default("active"),
+  targetBudgetCents: z.number().int().nonnegative().nullable().default(null),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
 });
