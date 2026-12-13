@@ -335,10 +335,6 @@ export default function ShopPage() {
   };
 
   const handleSyncFromPlan = async () => {
-    if (!data?.shoppingList.mealPlanId) {
-      await loadList();
-      return;
-    }
     mutationEpochRef.current += 1;
     inFlightMutationsRef.current += 1;
     let synced = false;
@@ -347,13 +343,15 @@ export default function ShopPage() {
       const res = await fetch("/api/shopping-list", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "sync",
-          mealPlanId: data.shoppingList.mealPlanId,
-        }),
+        body: JSON.stringify({ action: "sync" }),
       });
       if (res.ok) {
-        notify("Synced plan items (kept manual & checked items)");
+        const json = (await res.json()) as { synced?: boolean; message?: string };
+        if (json.synced === false) {
+          notify(json.message ?? "No active meal plan found to sync", "info");
+        } else {
+          notify("Synced plan items (kept manual & checked items)");
+        }
         synced = true;
       }
     } finally {

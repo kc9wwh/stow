@@ -1,4 +1,4 @@
-const CACHE_NAME = "stow-shell-v1";
+const CACHE_NAME = "stow-shell-v2";
 const SHELL_ASSETS = ["/plan", "/shop", "/pantry", "/recipes", "/history", "/manifest.json", "/icons/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -31,27 +31,14 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-first for pages, cache-first for static assets
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
-    event.respondWith(
-      caches.match(request).then(
-        (cached) =>
-          cached ||
-          fetch(request).then((res) => {
-            const clone = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(request, clone));
-            return res;
-          })
-      )
-    );
-    return;
-  }
-
+  // Network-first for pages and static assets so dev & updated builds never serve stale bundles
   event.respondWith(
     fetch(request)
       .then((res) => {
-        const clone = res.clone();
-        caches.open(CACHE_NAME).then((c) => c.put(request, clone));
+        if (res.ok) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(request, clone));
+        }
         return res;
       })
       .catch(() => caches.match(request))

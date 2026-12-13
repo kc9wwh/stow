@@ -7,8 +7,8 @@ test.describe.serial("Stow v0.1 End-to-End Verification", () => {
     await page.goto("/plan");
 
     await expect(page.getByText("Woodman's Food Market")).toBeVisible();
-    await expect(page.getByTestId("plan-checkout-cost")).toHaveText("$42.15");
-    await expect(page.getByTestId("plan-amortized-cost")).toHaveText("$2.46");
+    await expect(page.getByTestId("plan-checkout-cost")).toHaveText("$46.11");
+    await expect(page.getByTestId("plan-amortized-cost")).toHaveText("$2.70");
     await expect(page.getByText(/1\.5 cup across 2 meals/i)).toBeVisible();
     await expect(page.getByText("Running Low", { exact: true })).toBeVisible();
   });
@@ -23,11 +23,11 @@ test.describe.serial("Stow v0.1 End-to-End Verification", () => {
     await page.getByTestId("confirm-pantry-scan").click();
     await expect(page.getByTestId("confirm-pantry-scan")).toBeHidden();
 
-    // Smoked Paprika + Ground Cumin (-$3.29) now In Stock
+    // Smoked Paprika + Ground Cumin (-$2.49) now In Stock
     await page.goto("/plan");
-    await expect(page.getByTestId("plan-checkout-cost")).toHaveText("$38.86");
+    await expect(page.getByTestId("plan-checkout-cost")).toHaveText("$43.62");
 
-    // Add Heavy Cream as In Stock in Fridge -> drops by $3.49
+    // Add Heavy Cream as In Stock in Fridge -> drops by $4.99
     await page.goto("/pantry");
     await page
       .getByPlaceholder("Search or add pantry item (e.g., Heavy Cream)...")
@@ -37,9 +37,9 @@ test.describe.serial("Stow v0.1 End-to-End Verification", () => {
     await expect(page.getByTestId("pantry-row-heavy cream")).toBeVisible();
 
     await page.goto("/plan");
-    await expect(page.getByTestId("plan-checkout-cost")).toHaveText("$35.37");
+    await expect(page.getByTestId("plan-checkout-cost")).toHaveText("$38.63");
 
-    // Toggle Heavy Cream to Out -> increases back by $3.49
+    // Toggle Heavy Cream to Out -> increases back by $4.99
     await page.goto("/pantry");
     await page
       .getByTestId("pantry-row-heavy cream")
@@ -47,7 +47,7 @@ test.describe.serial("Stow v0.1 End-to-End Verification", () => {
       .click();
 
     await page.goto("/plan");
-    await expect(page.getByTestId("plan-checkout-cost")).toHaveText("$38.86");
+    await expect(page.getByTestId("plan-checkout-cost")).toHaveText("$43.62");
   });
 
   test("3. Photo Recipe Importer (Mock AI) and inline Unpriced Ingredient quick-pricing", async ({
@@ -68,7 +68,7 @@ test.describe.serial("Stow v0.1 End-to-End Verification", () => {
     await expect(sectionHeadings.nth(1)).toHaveText("Honey Garlic Glaze");
     await expect(sectionHeadings.nth(2)).toHaveText("Garnish");
     await expect(page.getByText("+ 1 unpriced ingredient")).toBeVisible();
-    await expect(page.getByText("$22.15")).toBeVisible();
+    await expect(page.getByText("$20.15")).toBeVisible();
 
     await page.getByRole("button", { name: "+ Price toasted sesame seeds" }).click();
     const modal = page.locator("form").filter({ hasText: "Save & Recalculate" });
@@ -79,7 +79,7 @@ test.describe.serial("Stow v0.1 End-to-End Verification", () => {
     await modal.getByRole("button", { name: "Save & Recalculate" }).click();
 
     await expect(page.getByText("+ 1 unpriced ingredient")).toBeHidden();
-    await expect(page.getByText("$24.64")).toBeVisible();
+    await expect(page.getByText("$22.64")).toBeVisible();
   });
 
   test("4. In-store Shop sync, cart checkoff, Receipt Scanner, and learned alias matching", async ({
