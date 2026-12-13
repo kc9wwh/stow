@@ -55,6 +55,20 @@ interface AisleOption {
   sortOrder: number;
 }
 
+interface CatalogOption {
+  storeItemId: string;
+  canonicalIngredientId: string;
+  displayName: string;
+  canonicalName: string;
+  productName: string;
+  packageLabel: string;
+  priceCents: number;
+  aisleId: string;
+  aisleName: string;
+  aliases: string[];
+  receiptAliases: string[];
+}
+
 interface ShopResponse {
   shoppingList: {
     id: string;
@@ -63,6 +77,7 @@ interface ShopResponse {
   };
   store: { id: string; name: string; location: string };
   aisles: AisleOption[];
+  catalogItems?: CatalogOption[];
   items: ShopItem[];
   serverTimestamp: string;
 }
@@ -79,6 +94,7 @@ export default function ShopPage() {
   const [newItemName, setNewItemName] = useState("");
   const [newItemAisleId, setNewItemAisleId] = useState("");
   const [addingManual, setAddingManual] = useState(false);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
 
   const [editingItem, setEditingItem] = useState<ShopItem | null>(null);
   const [editPriceDollars, setEditPriceDollars] = useState("0.00");
@@ -182,9 +198,6 @@ export default function ShopPage() {
         setOfflineMode(!flushedAll && pendingMutationsRef.current.size > 0);
         if (typeof window !== "undefined") {
           window.localStorage.setItem(CACHE_KEY, JSON.stringify(reconciled));
-        }
-        if (json.aisles.length > 0) {
-          setNewItemAisleId((prev) => prev || json.aisles[0].id);
         }
       } catch {
         setOfflineMode(true);
@@ -300,10 +313,16 @@ export default function ShopPage() {
     }
   };
 
-  const handleAddManual = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newItemName.trim()) return;
+  const submitManualAdd = async (payload: {
+    displayName: string;
+    storeItemId?: string;
+    canonicalIngredientId?: string;
+    aisleId: string | null;
+    packageLabel: string;
+    unitPriceCents: number;
+  }) => {
     setAddingManual(true);
+    setSuggestionsOpen(false);
     mutationEpochRef.current += 1;
     inFlightMutationsRef.current += 1;
     let added = false;
@@ -314,15 +333,17 @@ export default function ShopPage() {
         body: JSON.stringify({
           action: "add_item",
           source: "manual",
-          displayName: newItemName.trim(),
-          aisleId: newItemAisleId || null,
           packagesToBuy: 1,
-          packageLabel: "1 item",
-          unitPriceCents: 0,
+          ...payload,
         }),
       });
       if (res.ok) {
+        const json = (await res.json()) as { alreadyOnList?: boolean };
+        if (json.alreadyOnList) {
+          notify(`${payload.displayName} is already on your grocery list`, "info");
+        }
         setNewItemName("");
+        setNewItemAisleId("");
         added = true;
       }
     } finally {
@@ -332,6 +353,28 @@ export default function ShopPage() {
     if (added) {
       await loadList();
     }
+  };
+
+  const handleAddManual = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newItemName.trim()) return;
+    await submitManualAdd({
+      displayName: newItemName.trim(),
+      aisleId: newItemAisleId || null,
+      packageLabel: "1 item",
+      unitPriceCents: 0,
+    });
+  };
+
+  const handleSelectCatalogSuggestion = async (opt: CatalogOption) => {
+    await submitManualAdd({
+      storeItemId: opt.storeItemId,
+      canonicalIngredientId: opt.canonicalIngredientId,
+      displayName: opt.displayName,
+      aisleId: newItemAisleId || opt.aisleId,
+      packageLabel: opt.packageLabel,
+      unitPriceCents: opt.priceCents,
+    });
   };
 
   const handleSyncFromPlan = async () => {
@@ -407,7 +450,8 @@ export default function ShopPage() {
         }),
       });
       if (res.ok) {
-        notify("Updated item & store catalog");
+        const json = (await res.json()) as { catalogUpdated?: boolean };
+        notify(json.catalogUpdated ? "Updated item & store catalog" : "Updated item");
         setEditingItem(null);
         saved = true;
       }
@@ -496,6 +540,46 @@ export default function ShopPage() {
   const items = data?.items ?? [];
   const unchecked = items.filter((i) => !i.isChecked);
   const checked = items.filter((i) => i.isChecked);
+
+  const trimmedQuery = newItemName.trim().toLowerCase();
+  const catalogSuggestions =
+    trimmedQuery.length >= 1 && data?.catalogItems
+      ? data.catalogItems
+          .map((opt) => {
+            const primaryFields = [
+              opt.displayName.toLowerCase(),
+              opt.canonicalName.toLowerCase(),
+              opt.productName.toLowerCase(),
+            ];
+            const secondaryFields = [
+              ...opt.aliases.map((a) => a.toLowerCase()),
+              ...opt.receiptAliases.map((a) => a.toLowerCase()),
+            ];
+
+            let rank = -1;
+            if (primaryFields.some((f) => f === trimmedQuery)) {
+              rank = 3;
+            } else if (primaryFields.some((f) => f.startsWith(trimmedQuery))) {
+              rank = 2;
+            } else if (
+              primaryFields.some((f) => f.includes(trimmedQuery)) ||
+              secondaryFields.some((f) => f.startsWith(trimmedQuery))
+            ) {
+              rank = 1;
+            } else if (secondaryFields.some((f) => f.includes(trimmedQuery))) {
+              rank = 0;
+            }
+
+            return { opt, rank };
+          })
+          .filter((entry) => entry.rank >= 0)
+          .sort(
+            (a, b) =>
+              b.rank - a.rank || a.opt.displayName.localeCompare(b.opt.displayName)
+          )
+          .slice(0, 6)
+          .map((entry) => entry.opt)
+      : [];
 
   // Group unchecked by aisle (already sorted by aisleSortOrder)
   const aisleGroups: Array<{
@@ -588,10 +672,20 @@ export default function ShopPage() {
         </div>
 
         {/* Add Manual Item */}
-        <form onSubmit={handleAddManual} className="mt-3 flex gap-2">
+        <form onSubmit={handleAddManual} className="relative mt-3 flex gap-2">
           <input
             value={newItemName}
-            onChange={(e) => setNewItemName(e.target.value)}
+            onChange={(e) => {
+              setNewItemName(e.target.value);
+              setSuggestionsOpen(true);
+            }}
+            onFocus={() => setSuggestionsOpen(true)}
+            onBlur={() => setSuggestionsOpen(false)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setSuggestionsOpen(false);
+              }
+            }}
             placeholder="Quick add item (e.g., Paper towels)..."
             className="min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm"
           />
@@ -601,6 +695,7 @@ export default function ShopPage() {
             aria-label="Select aisle"
             className="max-w-[125px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-2 text-xs"
           >
+            <option value="">Auto aisle</option>
             {data?.aisles.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
@@ -615,6 +710,37 @@ export default function ShopPage() {
           >
             <Plus className="h-4 w-4" />
           </button>
+
+          {suggestionsOpen && catalogSuggestions.length > 0 && (
+            <div
+              role="listbox"
+              aria-label="Store catalog suggestions"
+              className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-xl"
+            >
+              {catalogSuggestions.map((opt) => (
+                <button
+                  key={opt.storeItemId}
+                  type="button"
+                  data-testid="shop-catalog-suggestion"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => void handleSelectCatalogSuggestion(opt)}
+                  className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs hover:bg-[var(--bg-subtle)]"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold text-[var(--text-primary)]">
+                      {opt.displayName}
+                    </div>
+                    <div className="truncate text-[11px] text-[var(--text-secondary)]">
+                      {opt.packageLabel} · {opt.aisleName}
+                    </div>
+                  </div>
+                  <span className="shrink-0 font-bold text-emerald-600 tabular-nums dark:text-emerald-400">
+                    {formatCents(opt.priceCents)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </form>
       </section>
 
@@ -679,13 +805,19 @@ export default function ShopPage() {
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <span
-                      className={`text-sm font-bold tabular-nums ${
-                        item.isUnpriced ? "text-amber-600 dark:text-amber-400" : ""
-                      }`}
-                    >
-                      {item.isUnpriced ? "Unpriced" : formatCents(item.lineTotalCents)}
-                    </span>
+                    {item.isUnpriced ? (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(item)}
+                        className="rounded-lg bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800 hover:bg-amber-200 dark:bg-amber-950/70 dark:text-amber-300 dark:hover:bg-amber-900/70"
+                      >
+                        Unpriced
+                      </button>
+                    ) : (
+                      <span className="text-sm font-bold tabular-nums">
+                        {formatCents(item.lineTotalCents)}
+                      </span>
+                    )}
                     <button
                       type="button"
                       onClick={() => openEditModal(item)}
@@ -750,7 +882,7 @@ export default function ShopPage() {
                     </div>
                   </div>
                   <span className="text-sm font-semibold tabular-nums">
-                    {formatCents(item.lineTotalCents)}
+                    {item.isUnpriced ? "Unpriced" : formatCents(item.lineTotalCents)}
                   </span>
                 </div>
               ))}
@@ -777,8 +909,17 @@ export default function ShopPage() {
               </button>
             </div>
             <p className="text-xs text-[var(--text-secondary)]">
-              Updating price or aisle for <strong>{editingItem.displayName}</strong> also
-              updates your active store catalog for future weeks.
+              {editingItem.storeItemId ? (
+                <>
+                  Updating price or aisle for <strong>{editingItem.displayName}</strong> also
+                  updates your active store catalog for future weeks.
+                </>
+              ) : (
+                <>
+                  Enter a price above $0.00 for <strong>{editingItem.displayName}</strong> to
+                  save it to your active store catalog for future weeks.
+                </>
+              )}
             </p>
 
             <div className="grid grid-cols-2 gap-3">

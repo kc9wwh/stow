@@ -2,8 +2,9 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { storeItems } from "@/db/schema";
+import { canonicalIngredients, storeItems } from "@/db/schema";
 import { convertPerLbToCatalogPackageCents } from "@/lib/receipts/pricing";
+import { propagateStoreItemUpdateToActiveListsTx } from "@/lib/shopping/manual-pricing";
 import { STORE_UNITS } from "@/lib/stores/schema";
 
 const PatchStoreItemSchema = z.object({
@@ -68,7 +69,35 @@ export async function PATCH(
         nextPriceCents !== undefined ? now : existing.lastPriceUpdatedAt,
     };
 
-    db.update(storeItems).set(updated).where(eq(storeItems.id, itemId)).run();
+    db.transaction((tx) => {
+      tx.update(storeItems).set(updated).where(eq(storeItems.id, itemId)).run();
+
+      if (
+        nextPriceCents !== undefined ||
+        body.aisleId !== undefined ||
+        body.packageLabel !== undefined
+      ) {
+        const canonical = tx
+          .select()
+          .from(canonicalIngredients)
+          .where(eq(canonicalIngredients.id, existing.canonicalIngredientId))
+          .get();
+
+        propagateStoreItemUpdateToActiveListsTx(tx, {
+          storeId,
+          storeItemId: itemId,
+          canonicalIngredientId: existing.canonicalIngredientId,
+          displayName: canonical?.displayName,
+          canonicalName: canonical?.canonicalName,
+          priceCents: nextPriceCents !== undefined ? updated.priceCents : undefined,
+          aisleId: body.aisleId !== undefined ? updated.aisleId : undefined,
+          packageLabel:
+            body.packageLabel !== undefined ? updated.packageLabel : undefined,
+          now,
+        });
+      }
+    });
+
     return NextResponse.json({ item: { ...existing, ...updated } });
   } catch (err) {
     return NextResponse.json(

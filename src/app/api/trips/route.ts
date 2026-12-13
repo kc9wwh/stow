@@ -9,7 +9,17 @@ import {
 } from "@/db/schema";
 import { recordGroceryTrip } from "@/lib/receipts/trips";
 import { getActiveStore } from "@/lib/stores/active";
+import { STORE_UNITS } from "@/lib/stores/schema";
 import { saveBase64Upload } from "@/lib/uploads";
+
+const CreateCatalogItemSchema = z.object({
+  productName: z.string().trim().min(1),
+  canonicalName: z.string().trim().min(1).optional(),
+  aisleId: z.string().min(1),
+  packageLabel: z.string().trim().min(1).optional(),
+  packageQty: z.number().positive().optional(),
+  packageUnit: z.enum(STORE_UNITS).optional(),
+});
 
 const CreateTripSchema = z.object({
   storeId: z.string().optional(),
@@ -35,6 +45,7 @@ const CreateTripSchema = z.object({
         weight: z.number().positive().nullable().optional(),
         updateCatalogPrice: z.boolean().default(true),
         learnAlias: z.boolean().default(true),
+        createCatalogItem: CreateCatalogItemSchema.nullable().optional(),
       })
     )
     .default([]),

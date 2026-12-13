@@ -21,6 +21,18 @@ interface CatalogOption {
   priceCents: number;
 }
 
+interface AisleOption {
+  id: string;
+  name: string;
+  aisleNumber: string | null;
+}
+
+interface SuggestedShopItem {
+  id: string;
+  displayName: string;
+  aisleId: string | null;
+}
+
 interface ScannedLinePayload {
   rawLabel: string;
   quantity: number;
@@ -28,6 +40,8 @@ interface ScannedLinePayload {
   pricingBasis?: ReceiptPricingBasis;
   unitPriceCents?: number | null;
   weight?: number | null;
+  suggestedCanonicalName?: string;
+  suggestedShoppingListItem?: SuggestedShopItem | null;
   matchedStoreItemId: string | null;
   matchedProductName: string | null;
   matchedPackageLabel?: string | null;
@@ -44,6 +58,8 @@ interface ScannedLine {
   pricingBasis: ReceiptPricingBasis;
   unitPriceCents: number | null;
   weight: number | null;
+  suggestedCanonicalName?: string;
+  suggestedShoppingListItem: SuggestedShopItem | null;
   matchedStoreItemId: string | null;
   matchedProductName: string | null;
   matchedPackageLabel: string | null;
@@ -53,10 +69,34 @@ interface ScannedLine {
   matchConfidence: "exact_alias" | "high" | "medium" | "none";
   updateCatalogPrice: boolean;
   learnAlias: boolean;
+  createCatalogItem: boolean;
+  newProductName: string;
+  newAisleId: string;
+  newPackageLabel: string;
   quantityInput: string;
   weightInput: string;
   unitPriceInput: string;
   totalPriceInput: string;
+}
+
+function toCleanCatalogName(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function defaultPackageLabelForBasis(basis: ReceiptPricingBasis): string {
+  if (basis === "per_lb") return "1 lb";
+  if (basis === "per_oz") return "1 oz";
+  return "1 item";
+}
+
+function defaultPackageUnitForBasis(basis: ReceiptPricingBasis): "lb" | "oz" | "each" {
+  if (basis === "per_lb") return "lb";
+  if (basis === "per_oz") return "oz";
+  return "each";
 }
 
 function getCatalogPackage(
@@ -100,6 +140,7 @@ export function ReceiptScannerModal({
   const [actualTotalDollars, setActualTotalDollars] = useState("");
   const [lines, setLines] = useState<ScannedLine[] | null>(null);
   const [catalogOptions, setCatalogOptions] = useState<CatalogOption[]>([]);
+  const [aisles, setAisles] = useState<AisleOption[]>([]);
   const [markCompleted, setMarkCompleted] = useState(true);
   const [usedMock, setUsedMock] = useState(false);
 
@@ -111,15 +152,17 @@ export function ReceiptScannerModal({
       const res = await fetch("/api/ai/scan-receipt", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ images }),
+        body: JSON.stringify({ shoppingListId, images }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Receipt scan failed");
 
       const nextCatalogOptions: CatalogOption[] = json.catalogOptions ?? [];
+      const nextAisles: AisleOption[] = json.aisles ?? [];
       setTripDate(json.result.tripDate);
       setActualTotalDollars((json.result.actualTotalCents / 100).toFixed(2));
       setCatalogOptions(nextCatalogOptions);
+      setAisles(nextAisles);
       setUsedMock(Boolean(json.aiStatus?.isMock));
       setLines(
         ((json.result.lineItems ?? []) as ScannedLinePayload[]).map((l) => {
@@ -143,6 +186,18 @@ export function ReceiptScannerModal({
             pkg
           );
 
+          const suggestedShop = l.suggestedShoppingListItem ?? null;
+          const defaultName =
+            suggestedShop?.displayName ||
+            (l.suggestedCanonicalName
+              ? toCleanCatalogName(l.suggestedCanonicalName)
+              : toCleanCatalogName(l.rawLabel));
+          const defaultAisleId =
+            suggestedShop?.aisleId || nextAisles[0]?.id || "";
+          const defaultPkgLabel = defaultPackageLabelForBasis(
+            normalized.pricingBasis
+          );
+
           return {
             rawLabel: l.rawLabel,
             quantity: l.quantity ?? 1,
@@ -150,6 +205,8 @@ export function ReceiptScannerModal({
             pricingBasis: normalized.pricingBasis,
             unitPriceCents: normalized.effectiveUnitPriceCents,
             weight: normalized.effectiveWeight,
+            suggestedCanonicalName: l.suggestedCanonicalName,
+            suggestedShoppingListItem: suggestedShop,
             matchedStoreItemId: l.matchedStoreItemId,
             matchedProductName: l.matchedProductName,
             matchedPackageLabel: l.matchedPackageLabel ?? null,
@@ -159,6 +216,13 @@ export function ReceiptScannerModal({
             matchConfidence: l.matchConfidence,
             updateCatalogPrice: Boolean(l.matchedStoreItemId) && !normalized.warning,
             learnAlias: Boolean(l.matchedStoreItemId),
+            createCatalogItem:
+              !l.matchedStoreItemId &&
+              Boolean(suggestedShop) &&
+              !normalized.warning,
+            newProductName: defaultName,
+            newAisleId: defaultAisleId,
+            newPackageLabel: defaultPkgLabel,
             quantityInput: String(l.quantity ?? 1),
             weightInput:
               normalized.effectiveWeight !== null ? String(normalized.effectiveWeight) : "",
@@ -216,7 +280,14 @@ export function ReceiptScannerModal({
           receiptImageMimeType: imageInput?.mimeType,
           markListCompleted: markCompleted,
           lineItems: lines.map((l) => {
-            const pkg = getCatalogPackage(l, catalogOptions);
+            const pkg =
+              getCatalogPackage(l, catalogOptions) ??
+              (l.createCatalogItem
+                ? {
+                    packageQty: 1,
+                    packageUnit: defaultPackageUnitForBasis(l.pricingBasis),
+                  }
+                : null);
             const normalized = normalizeReceiptPriceForCatalog(
               {
                 pricingBasis: l.pricingBasis,
@@ -227,6 +298,13 @@ export function ReceiptScannerModal({
               },
               pkg
             );
+            const shouldCreateCatalog =
+              !l.matchedStoreItemId &&
+              l.createCatalogItem &&
+              !normalized.warning &&
+              Boolean(l.newProductName.trim()) &&
+              Boolean(l.newAisleId);
+
             return {
               storeItemId: l.matchedStoreItemId,
               rawReceiptLabel: l.rawLabel,
@@ -237,7 +315,25 @@ export function ReceiptScannerModal({
               weight: l.weight,
               updateCatalogPrice:
                 l.updateCatalogPrice && Boolean(l.matchedStoreItemId) && !normalized.warning,
-              learnAlias: l.learnAlias && Boolean(l.matchedStoreItemId),
+              learnAlias: shouldCreateCatalog || (l.learnAlias && Boolean(l.matchedStoreItemId)),
+              createCatalogItem: shouldCreateCatalog
+                ? {
+                    productName: l.newProductName.trim(),
+                    canonicalName:
+                      l.suggestedShoppingListItem?.displayName.trim().toLowerCase() ||
+                      l.suggestedCanonicalName?.trim().toLowerCase() ||
+                      l.newProductName.trim().toLowerCase(),
+                    aisleId: l.newAisleId,
+                    packageLabel: l.newPackageLabel.trim() || undefined,
+                    packageQty: 1,
+                    packageUnit:
+                      l.pricingBasis === "per_lb"
+                        ? ("lb" as const)
+                        : l.pricingBasis === "per_oz"
+                          ? ("oz" as const)
+                          : ("each" as const),
+                  }
+                : null,
             };
           }),
         }),
@@ -245,8 +341,14 @@ export function ReceiptScannerModal({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to save trip");
 
+      const createdMsg =
+        json.createdCatalogItemsCount > 0
+          ? `, added ${json.createdCatalogItemsCount} new catalog ${
+              json.createdCatalogItemsCount === 1 ? "item" : "items"
+            }`
+          : "";
       notify(
-        `Trip logged! Updated ${json.updatedPricesCount} catalog prices & learned ${json.learnedAliasesCount} receipt aliases.`
+        `Trip logged! Updated ${json.updatedPricesCount} catalog prices${createdMsg} & learned ${json.learnedAliasesCount} receipt aliases.`
       );
       setLines(null);
       onSaved();
@@ -360,7 +462,12 @@ export function ReceiptScannerModal({
                       packageQty: selectedOpt.packageQty,
                       packageUnit: selectedOpt.packageUnit,
                     }
-                  : null;
+                  : line.createCatalogItem
+                    ? {
+                        packageQty: 1,
+                        packageUnit: defaultPackageUnitForBasis(line.pricingBasis),
+                      }
+                    : null;
                 const normalized = normalizeReceiptPriceForCatalog(
                   {
                     pricingBasis: line.pricingBasis,
@@ -402,6 +509,11 @@ export function ReceiptScannerModal({
                           {line.pricingBasis !== "unit" && (
                             <span className="inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
                               {line.pricingBasis === "per_lb" ? "Per lb" : "Per oz"}
+                            </span>
+                          )}
+                          {!line.matchedStoreItemId && line.suggestedShoppingListItem && (
+                            <span className="inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                              Matches manual list item
                             </span>
                           )}
                         </div>
@@ -504,6 +616,11 @@ export function ReceiptScannerModal({
                                 rowPkg
                               );
 
+                                const isDefaultPkgLabel =
+                                row.newPackageLabel === "1 item" ||
+                                row.newPackageLabel === "1 lb" ||
+                                row.newPackageLabel === "1 oz";
+
                               return {
                                 ...row,
                                 pricingBasis: nextBasis,
@@ -514,6 +631,9 @@ export function ReceiptScannerModal({
                                   nextUnitPriceCents !== null
                                     ? (nextUnitPriceCents / 100).toFixed(2)
                                     : "",
+                                newPackageLabel: isDefaultPkgLabel
+                                  ? defaultPackageLabelForBasis(nextBasis)
+                                  : row.newPackageLabel,
                                 updateCatalogPrice:
                                   Boolean(row.matchedStoreItemId) && !nextNorm.warning,
                               };
@@ -724,7 +844,7 @@ export function ReceiptScannerModal({
                       )}
                     </div>
 
-                    {selectedOpt && normalized.warning && (
+                    {(selectedOpt || line.createCatalogItem) && normalized.warning && (
                       <div className="flex items-start gap-1.5 rounded-xl bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
                         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                         <span>{normalized.warning}</span>
@@ -796,6 +916,99 @@ export function ReceiptScannerModal({
                               {selectedOpt.packageLabel}
                             </div>
                           )}
+                      </div>
+                    )}
+
+                    {!selectedOpt && (
+                      <div className="space-y-2 border-t border-[var(--border-subtle)] pt-2 text-xs">
+                        <label className="flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
+                          <input
+                            type="checkbox"
+                            data-testid={`create-catalog-toggle-${idx}`}
+                            checked={line.createCatalogItem}
+                            onChange={(e) =>
+                              updateLine(idx, (row) => ({
+                                ...row,
+                                createCatalogItem: e.target.checked,
+                                newAisleId: row.newAisleId || aisles[0]?.id || "",
+                              }))
+                            }
+                          />
+                          <span>
+                            + Save to store catalog for future trips (
+                            {formatCents(normalized.catalogPriceCents)}
+                            {line.pricingBasis === "per_lb"
+                              ? "/lb"
+                              : line.pricingBasis === "per_oz"
+                                ? "/oz"
+                                : ""}
+                            )
+                          </span>
+                        </label>
+
+                        {line.createCatalogItem && (
+                          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+                            <div>
+                              <label className="mb-0.5 block text-[10px] text-[var(--text-secondary)]">
+                                Catalog Name
+                              </label>
+                              <input
+                                type="text"
+                                data-testid={`create-catalog-name-${idx}`}
+                                value={line.newProductName}
+                                onChange={(e) =>
+                                  updateLine(idx, (row) => ({
+                                    ...row,
+                                    newProductName: e.target.value,
+                                  }))
+                                }
+                                placeholder="Item name"
+                                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-0.5 block text-[10px] text-[var(--text-secondary)]">
+                                Aisle
+                              </label>
+                              <select
+                                data-testid={`create-catalog-aisle-${idx}`}
+                                value={line.newAisleId}
+                                onChange={(e) =>
+                                  updateLine(idx, (row) => ({
+                                    ...row,
+                                    newAisleId: e.target.value,
+                                  }))
+                                }
+                                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-xs"
+                              >
+                                {aisles.map((a) => (
+                                  <option key={a.id} value={a.id}>
+                                    {a.name}
+                                    {a.aisleNumber ? ` (${a.aisleNumber})` : ""}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="mb-0.5 block text-[10px] text-[var(--text-secondary)]">
+                                Package Label
+                              </label>
+                              <input
+                                type="text"
+                                data-testid={`create-catalog-label-${idx}`}
+                                value={line.newPackageLabel}
+                                onChange={(e) =>
+                                  updateLine(idx, (row) => ({
+                                    ...row,
+                                    newPackageLabel: e.target.value,
+                                  }))
+                                }
+                                placeholder="1 item"
+                                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-xs"
+                              />
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

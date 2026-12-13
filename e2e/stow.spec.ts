@@ -222,7 +222,7 @@ test.describe.serial("Stow v0.1 End-to-End Verification", () => {
 
     await page.getByRole("button", { name: "Save Update" }).click();
     await expect(page.getByText("Edit In-Aisle Details")).toBeHidden();
-    await expect(page.getByText(/2 × 1 item/)).toBeVisible();
+    await expect(page.getByText(/2 × 6 roll pack/)).toBeVisible();
 
     // 2. Recipe Import Modal: clear Servings, verify save disabled, type 2, step up to 3
     await page.goto("/recipes");
@@ -601,5 +601,81 @@ Instructions:
     // Clear target budget cleanly
     await page.getByRole("button", { name: "Clear target budget" }).click();
     await expect(targetBanner).toBeHidden();
+  });
+
+  test("15. Manual shop items retain receipt/catalog prices, persist in-aisle prices, and sync catalog edits", async ({
+    page,
+  }) => {
+    await page.goto("/shop");
+
+    const quickAddInput = page.getByPlaceholder(
+      "Quick add item (e.g., Paper towels)..."
+    );
+
+    // 1. Typing "Heavy Cream" offers catalog autocomplete with receipt-synced $3.69 price from Test 4
+    await quickAddInput.fill("Heavy Cream");
+    const creamSuggestion = page
+      .getByTestId("shop-catalog-suggestion")
+      .filter({ hasText: "Heavy Whipping Cream" })
+      .first();
+    await expect(creamSuggestion).toBeVisible();
+    await expect(creamSuggestion).toContainText("$3.69");
+    await creamSuggestion.click();
+
+    const creamRow = page
+      .getByRole("button", { name: "Check Heavy Whipping Cream" })
+      .locator("..");
+    await expect(creamRow).toBeVisible();
+    await expect(creamRow).toContainText("$3.69");
+    await expect(creamRow).not.toContainText("$0.00");
+
+    // 2. Adding an unknown item shows "Unpriced" instead of $0.00
+    await quickAddInput.fill("Birthday Candles");
+    await page.getByLabel("Add manual item").click();
+
+    const candlesRow = page
+      .getByRole("button", { name: "Check Birthday Candles" })
+      .locator("..");
+    await expect(candlesRow).toBeVisible();
+    await expect(candlesRow.getByRole("button", { name: "Unpriced" })).toBeVisible();
+    await expect(candlesRow).not.toContainText("$0.00");
+
+    // 3. Tapping Unpriced and setting $3.49 persists to the store catalog
+    await candlesRow.getByRole("button", { name: "Unpriced" }).click();
+    await page.getByLabel("Unit Price ($)").fill("3.49");
+    await page.getByRole("button", { name: "Save Update" }).click();
+    await expect(page.getByText("Edit In-Aisle Details")).toBeHidden();
+    await expect(candlesRow).toContainText("$3.49");
+
+    // 4. Deleting and re-adding "Birthday Candles" restores $3.49 automatically
+    await page.getByRole("button", { name: "Delete Birthday Candles" }).click();
+    await expect(
+      page.getByRole("button", { name: "Check Birthday Candles" })
+    ).toBeHidden();
+
+    await page.reload();
+    await quickAddInput.fill("Birthday Candles");
+    await quickAddInput.press("Escape");
+    await page.getByLabel("Add manual item").click();
+
+    const readdedCandlesRow = page
+      .getByRole("button", { name: "Check Birthday Candles" })
+      .locator("..");
+    await expect(readdedCandlesRow).toBeVisible();
+    await expect(readdedCandlesRow).toContainText("$3.49");
+
+    // 5. Updating Birthday Candles price in Settings propagates to active Shop list
+    await page.goto("/settings");
+    await page.getByPlaceholder("Filter catalog...").fill("Birthday Candles");
+    const candlesPriceInput = page.getByLabel("Price for Birthday Candles");
+    await expect(candlesPriceInput).toHaveValue("3.49");
+    await candlesPriceInput.fill("4.25");
+    await candlesPriceInput.blur();
+    await expect(page.getByText("Updated store item price")).toBeVisible();
+
+    await page.goto("/shop");
+    await expect(
+      page.getByRole("button", { name: "Check Birthday Candles" }).locator("..")
+    ).toContainText("$4.25");
   });
 });

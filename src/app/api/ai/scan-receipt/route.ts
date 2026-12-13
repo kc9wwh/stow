@@ -1,8 +1,14 @@
-import { eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { canonicalIngredients, storeItems } from "@/db/schema";
+import {
+  aisles,
+  canonicalIngredients,
+  shoppingListItems,
+  shoppingLists,
+  storeItems,
+} from "@/db/schema";
 import { getAIProvider, getAIProviderStatus } from "@/lib/ai";
 import { formatAIErrorMessage } from "@/lib/ai/types";
 import {
@@ -10,9 +16,11 @@ import {
   type CatalogMatchCandidate,
 } from "@/lib/receipts/matcher";
 import { normalizeReceiptPriceForCatalog } from "@/lib/receipts/pricing";
+import { matchUnmatchedReceiptLineToShopItems } from "@/lib/shopping/manual-pricing";
 import { getActiveStore } from "@/lib/stores/active";
 
 const ScanReceiptSchema = z.object({
+  shoppingListId: z.string().nullable().optional(),
   images: z
     .array(
       z.object({
@@ -87,6 +95,50 @@ export async function POST(req: Request) {
       }))
     );
 
+    const storeAisles = db
+      .select()
+      .from(aisles)
+      .where(eq(aisles.storeId, store.id))
+      .orderBy(asc(aisles.sortOrder))
+      .all();
+
+    const targetListId = body.shoppingListId
+      ? db
+          .select({ id: shoppingLists.id })
+          .from(shoppingLists)
+          .where(eq(shoppingLists.id, body.shoppingListId))
+          .get()?.id ?? null
+      : db
+          .select({ id: shoppingLists.id })
+          .from(shoppingLists)
+          .where(
+            and(
+              eq(shoppingLists.storeId, store.id),
+              eq(shoppingLists.status, "active")
+            )
+          )
+          .orderBy(desc(shoppingLists.updatedAt))
+          .limit(1)
+          .get()?.id ?? null;
+
+    const unlinkedShopItems = targetListId
+      ? db
+          .select({
+            id: shoppingListItems.id,
+            displayName: shoppingListItems.displayName,
+            aisleId: shoppingListItems.aisleId,
+          })
+          .from(shoppingListItems)
+          .where(
+            and(
+              eq(shoppingListItems.shoppingListId, targetListId),
+              isNull(shoppingListItems.storeItemId),
+              eq(shoppingListItems.isDismissed, 0)
+            )
+          )
+          .all()
+      : [];
+
     const matchedLines = scanResult.lineItems.map((line) => {
       const match = matchReceiptLineToCatalog(
         line.rawLabel,
@@ -110,6 +162,15 @@ export async function POST(req: Request) {
             }
           : null
       );
+      const suggestedShoppingListItem =
+        match.matchedStoreItemId === null
+          ? matchUnmatchedReceiptLineToShopItems(
+              line.rawLabel,
+              line.suggestedCanonicalName,
+              unlinkedShopItems
+            )
+          : null;
+
       return {
         ...line,
         ...match,
@@ -118,6 +179,7 @@ export async function POST(req: Request) {
         weight: normalized.effectiveWeight,
         normalizedCatalogPriceCents: normalized.catalogPriceCents,
         priceConversionWarning: normalized.warning,
+        suggestedShoppingListItem,
       };
     });
 
@@ -133,6 +195,11 @@ export async function POST(req: Request) {
         packageQty: c.packageQty,
         packageUnit: c.packageUnit,
         priceCents: c.priceCents,
+      })),
+      aisles: storeAisles.map((a) => ({
+        id: a.id,
+        name: a.name,
+        aisleNumber: a.aisleNumber,
       })),
       aiStatus,
     });
