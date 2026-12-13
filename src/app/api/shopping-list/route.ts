@@ -11,6 +11,7 @@ import {
 import {
   getOrCreateActiveShoppingList,
   recomputeShoppingListTotal,
+  resolveSyncMealPlanId,
   syncShoppingListFromPlan,
 } from "@/lib/shopping/sync";
 import { getActiveStore } from "@/lib/stores/active";
@@ -18,7 +19,7 @@ import { getActiveStore } from "@/lib/stores/active";
 const PostShoppingListSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("sync"),
-    mealPlanId: z.string().min(1),
+    mealPlanId: z.string().min(1).optional(),
   }),
   z.object({
     action: z.literal("add_item"),
@@ -96,8 +97,22 @@ export async function POST(req: Request) {
     const store = getActiveStore(db);
 
     if (body.action === "sync") {
-      const result = syncShoppingListFromPlan(db, body.mealPlanId, store.id);
-      return NextResponse.json({ ok: true, ...result });
+      const resolvedMealPlanId = resolveSyncMealPlanId(
+        db,
+        store.id,
+        body.mealPlanId
+      );
+
+      if (!resolvedMealPlanId) {
+        return NextResponse.json({
+          ok: true,
+          synced: false,
+          message: "No active meal plan found to sync",
+        });
+      }
+
+      const result = syncShoppingListFromPlan(db, resolvedMealPlanId, store.id);
+      return NextResponse.json({ ok: true, synced: true, ...result });
     }
 
     const activeList = getOrCreateActiveShoppingList(db, store.id);

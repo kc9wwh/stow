@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { runMigrations } from "@/db/migrate";
 import * as schema from "@/db/schema";
 import { seedDatabaseIfEmpty } from "@/db/seed";
+import { getWeekStartIso } from "@/lib/format";
+import { setWeekStartDaySetting } from "@/lib/settings/week-start";
 import {
   applyPendingMutationsToShopData,
   deserializePendingMutations,
@@ -16,6 +18,7 @@ import {
   computeNonDestructiveSyncDiff,
   getOrCreateActiveShoppingList,
   recomputeShoppingListTotal,
+  resolveSyncMealPlanId,
   syncShoppingListFromPlan,
   type DesiredMealPlanShopItem,
   type ExistingShopItemSnapshot,
@@ -337,6 +340,56 @@ describe("Shopping List Lifecycle & DB Integration", () => {
       .all() as Array<{ name: string }>;
     expect(cols.some((c) => c.name === "is_dismissed")).toBe(true);
     expect(cols.some((c) => c.name === "dismissed_at")).toBe(true);
+  });
+
+  it("resolves the current Sunday-anchored week plan when explicit mealPlanId is omitted", () => {
+    const { db } = createTestDb();
+    const store = getActiveStore(db);
+
+    // Active shopping list starts linked to the seeded Monday-anchored week
+    const list = getOrCreateActiveShoppingList(db, store.id);
+    const stalePlanId = list.mealPlanId!;
+    const recipe = db.select().from(schema.recipes).limit(1).get()!;
+    const now = new Date().toISOString();
+
+    // Switch week_start_day to Sunday and create a Sunday-anchored plan for the current week
+    setWeekStartDaySetting(db, 0);
+    const sundayWeekStart = getWeekStartIso(0, 0);
+    const existingSundayPlan = db
+      .select()
+      .from(schema.mealPlans)
+      .where(eq(schema.mealPlans.weekStartDate, sundayWeekStart))
+      .get();
+
+    const sundayPlanId = existingSundayPlan?.id ?? "sunday-plan-1";
+    if (!existingSundayPlan) {
+      db.insert(schema.mealPlans)
+        .values({
+          id: sundayPlanId,
+          weekStartDate: sundayWeekStart,
+          title: `Week of ${sundayWeekStart}`,
+          status: "active",
+          createdAt: now,
+          updatedAt: now,
+        })
+        .run();
+    }
+    db.insert(schema.mealPlanEntries)
+      .values({
+        id: "sunday-entry-1",
+        mealPlanId: sundayPlanId,
+        recipeId: recipe.id,
+        dayOfWeek: 0,
+        mealSlot: "dinner",
+        sortOrder: 0,
+      })
+      .run();
+
+    // Omitting explicit mealPlanId picks the current Sunday-anchored plan over the stale list plan
+    expect(resolveSyncMealPlanId(db, store.id)).toBe(sundayPlanId);
+
+    // Explicit mealPlanId is still honored directly
+    expect(resolveSyncMealPlanId(db, store.id, stalePlanId)).toBe(stalePlanId);
   });
 });
 

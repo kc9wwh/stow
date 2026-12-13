@@ -14,8 +14,10 @@ import {
   shoppingLists,
   storeItems,
 } from "@/db/schema";
+import { getWeekStartIso } from "@/lib/format";
 import { calculateMealPlanPricing } from "@/lib/pricing/engine";
 import type { PricingMealInput } from "@/lib/pricing/types";
+import { getWeekStartDaySetting } from "@/lib/settings/week-start";
 
 export interface ExistingShopItemSnapshot {
   id: string;
@@ -505,4 +507,53 @@ export function getOrCreateActiveShoppingList(
   }
 
   return created.list;
+}
+
+/**
+ * Resolves which meal plan to sync for `/api/shopping-list`:
+ * uses an explicit `mealPlanId` when provided, otherwise prefers the current
+ * calendar week's plan (matching configured `week_start_day`), falling back to
+ * the latest active plan with entries or the active shopping list's linked plan.
+ */
+export function resolveSyncMealPlanId(
+  db: BetterSQLite3Database<typeof schema>,
+  storeId: string,
+  explicitMealPlanId?: string | null
+): string | null {
+  if (explicitMealPlanId) {
+    return explicitMealPlanId;
+  }
+
+  const weekStartDay = getWeekStartDaySetting(db);
+  const weekStartDate = getWeekStartIso(weekStartDay, 0);
+  const currentWeekPlan = db
+    .select({ id: mealPlans.id })
+    .from(mealPlans)
+    .where(eq(mealPlans.weekStartDate, weekStartDate))
+    .get();
+
+  if (currentWeekPlan) {
+    return currentWeekPlan.id;
+  }
+
+  const activePlans = db
+    .select({ id: mealPlans.id })
+    .from(mealPlans)
+    .where(eq(mealPlans.status, "active"))
+    .orderBy(desc(mealPlans.weekStartDate))
+    .all();
+
+  for (const plan of activePlans) {
+    const hasEntry = db
+      .select({ id: mealPlanEntries.id })
+      .from(mealPlanEntries)
+      .where(eq(mealPlanEntries.mealPlanId, plan.id))
+      .limit(1)
+      .get();
+    if (hasEntry) {
+      return plan.id;
+    }
+  }
+
+  return getOrCreateActiveShoppingList(db, storeId).mealPlanId;
 }

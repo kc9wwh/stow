@@ -10,20 +10,104 @@
     "notes": "Counter-clockwise Woodman's walking path from Produce through Bakery/Deli, Meat, Natural, Center Dry Aisles, International, Massive Frozen Section, Rear Dairy/Wisconsin Cheese Wall, Beverages, Household, and Separate Liquor Store. Center aisle numbers are editable inline."
   },
   "aisles": [
-    { "code": "produce", "name": "Produce", "aisleNumber": "Perimeter", "sortOrder": 10, "categoryGroup": "fresh" },
-    { "code": "bakery-deli", "name": "Bakery & Deli", "aisleNumber": "Perimeter", "sortOrder": 20, "categoryGroup": "fresh" },
-    { "code": "meat-seafood", "name": "Meat & Seafood", "aisleNumber": "Perimeter", "sortOrder": 30, "categoryGroup": "fresh" },
-    { "code": "natural-organic", "name": "Natural & Organic", "aisleNumber": "Nat Dept", "sortOrder": 40, "categoryGroup": "specialty" },
-    { "code": "baking-spices", "name": "Baking, Spices & Oils", "aisleNumber": "Aisle 4", "sortOrder": 50, "categoryGroup": "dry" },
-    { "code": "pasta-grains", "name": "Pasta, Rice & Grains", "aisleNumber": "Aisle 6", "sortOrder": 60, "categoryGroup": "dry" },
-    { "code": "canned-sauces", "name": "Canned Goods, Broths & Sauces", "aisleNumber": "Aisle 7", "sortOrder": 70, "categoryGroup": "dry" },
-    { "code": "condiments-pantry", "name": "Condiments, Breakfast & Snacks", "aisleNumber": "Aisle 9", "sortOrder": 80, "categoryGroup": "dry" },
-    { "code": "international", "name": "International Foods", "aisleNumber": "Aisle 11", "sortOrder": 90, "categoryGroup": "dry" },
-    { "code": "frozen-mega", "name": "Massive Frozen Section", "aisleNumber": "Frozen 1-4", "sortOrder": 100, "categoryGroup": "frozen" },
-    { "code": "dairy-cheese", "name": "Dairy, Eggs & Wisconsin Cheese Wall", "aisleNumber": "Rear Wall", "sortOrder": 110, "categoryGroup": "cold" },
-    { "code": "beverages", "name": "Beverages & Coffee", "aisleNumber": "Aisle 14", "sortOrder": 120, "categoryGroup": "beverages" },
-    { "code": "household-paper", "name": "Household & Paper Goods", "aisleNumber": "Aisle 16", "sortOrder": 130, "categoryGroup": "nonfood" },
-    { "code": "liquor-store", "name": "Separate Liquor Store", "aisleNumber": "Liquor Annex", "sortOrder": 140, "categoryGroup": "beverages" }
+    {
+      "code": "produce",
+      "name": "Produce",
+      "aisleNumber": "Perimeter",
+      "sortOrder": 10,
+      "categoryGroup": "fresh"
+    },
+    {
+      "code": "bakery-deli",
+      "name": "Bakery & Deli",
+      "aisleNumber": "Perimeter",
+      "sortOrder": 20,
+      "categoryGroup": "fresh"
+    },
+    {
+      "code": "meat-seafood",
+      "name": "Meat & Seafood",
+      "aisleNumber": "Perimeter",
+      "sortOrder": 30,
+      "categoryGroup": "fresh"
+    },
+    {
+      "code": "natural-organic",
+      "name": "Natural & Organic",
+      "aisleNumber": "Nat Dept",
+      "sortOrder": 40,
+      "categoryGroup": "specialty"
+    },
+    {
+      "code": "baking-spices",
+      "name": "Baking, Spices & Oils",
+      "aisleNumber": "Aisle 4",
+      "sortOrder": 50,
+      "categoryGroup": "dry"
+    },
+    {
+      "code": "pasta-grains",
+      "name": "Pasta, Rice & Grains",
+      "aisleNumber": "Aisle 6",
+      "sortOrder": 60,
+      "categoryGroup": "dry"
+    },
+    {
+      "code": "canned-sauces",
+      "name": "Canned Goods, Broths & Sauces",
+      "aisleNumber": "Aisle 7",
+      "sortOrder": 70,
+      "categoryGroup": "dry"
+    },
+    {
+      "code": "condiments-pantry",
+      "name": "Condiments, Breakfast & Snacks",
+      "aisleNumber": "Aisle 9",
+      "sortOrder": 80,
+      "categoryGroup": "dry"
+    },
+    {
+      "code": "international",
+      "name": "International Foods",
+      "aisleNumber": "Aisle 11",
+      "sortOrder": 90,
+      "categoryGroup": "dry"
+    },
+    {
+      "code": "frozen-mega",
+      "name": "Massive Frozen Section",
+      "aisleNumber": "Frozen 1-4",
+      "sortOrder": 100,
+      "categoryGroup": "frozen"
+    },
+    {
+      "code": "dairy-cheese",
+      "name": "Dairy, Eggs & Wisconsin Cheese Wall",
+      "aisleNumber": "Rear Wall",
+      "sortOrder": 110,
+      "categoryGroup": "cold"
+    },
+    {
+      "code": "beverages",
+      "name": "Beverages & Coffee",
+      "aisleNumber": "Aisle 14",
+      "sortOrder": 120,
+      "categoryGroup": "beverages"
+    },
+    {
+      "code": "household-paper",
+      "name": "Household & Paper Goods",
+      "aisleNumber": "Aisle 16",
+      "sortOrder": 130,
+      "categoryGroup": "nonfood"
+    },
+    {
+      "code": "liquor-store",
+      "name": "Separate Liquor Store",
+      "aisleNumber": "Liquor Annex",
+      "sortOrder": 140,
+      "categoryGroup": "beverages"
+    }
   ],
   "items": [
     {
@@ -35,23 +119,33 @@
       "packageLabel": "3 lb bag",
       "packageQty": 3,
       "packageUnit": "lb",
-      "priceCents": 229,
+      "priceCents": 199,
       "gramsPerEach": 150,
-      "aliases": ["onion", "yellow onions", "onions"],
-      "receiptAliases": ["ONION YELLOW 3LB"]
+      "aliases": [
+        "onion",
+        "yellow onions",
+        "onions"
+      ],
+      "receiptAliases": [
+        "ONION YELLOW 3LB"
+      ]
     },
     {
       "canonicalName": "garlic",
       "displayName": "Garlic",
       "category": "Produce",
       "aisleCode": "produce",
-      "productName": "Fresh Garlic Bulbs (3 ct)",
+      "productName": "Christopher Ranch Colossal Garlic (3 ct)",
       "packageLabel": "3 bulb sleeve (30 cloves)",
       "packageQty": 30,
       "packageUnit": "clove",
-      "priceCents": 179,
+      "priceCents": 149,
       "gramsPerEach": 5,
-      "aliases": ["garlic cloves", "garlic clove", "fresh garlic"]
+      "aliases": [
+        "garlic cloves",
+        "garlic clove",
+        "fresh garlic"
+      ]
     },
     {
       "canonicalName": "bell pepper",
@@ -62,9 +156,14 @@
       "packageLabel": "1 pepper",
       "packageQty": 1,
       "packageUnit": "each",
-      "priceCents": 129,
+      "priceCents": 159,
       "gramsPerEach": 150,
-      "aliases": ["red bell pepper", "green bell pepper", "bell peppers", "sweet pepper"]
+      "aliases": [
+        "red bell pepper",
+        "green bell pepper",
+        "bell peppers",
+        "sweet pepper"
+      ]
     },
     {
       "canonicalName": "baby spinach",
@@ -75,35 +174,45 @@
       "packageLabel": "5 oz clamshell",
       "packageQty": 5,
       "packageUnit": "oz",
-      "priceCents": 249,
+      "priceCents": 319,
       "gramsPerCup": 30,
-      "aliases": ["spinach", "fresh spinach"]
+      "aliases": [
+        "spinach",
+        "fresh spinach"
+      ]
     },
     {
       "canonicalName": "cherry tomatoes",
       "displayName": "Cherry Tomatoes",
       "category": "Produce",
       "aisleCode": "produce",
-      "productName": "NatureSweet Cherubs Tomatoes",
+      "productName": "NatureSweet Cherubs Grape Tomatoes",
       "packageLabel": "10 oz pint",
       "packageQty": 1,
       "packageUnit": "pint",
-      "priceCents": 299,
+      "priceCents": 300,
       "gramsPerCup": 150,
-      "aliases": ["grape tomatoes", "plum tomatoes"]
+      "aliases": [
+        "grape tomatoes",
+        "plum tomatoes"
+      ]
     },
     {
       "canonicalName": "russet potatoes",
       "displayName": "Russet Potatoes",
       "category": "Produce",
       "aisleCode": "produce",
-      "productName": "Wisconsin Russet Potatoes",
+      "productName": "Russet Potatoes 5 lb Bag",
       "packageLabel": "5 lb bag",
       "packageQty": 5,
       "packageUnit": "lb",
-      "priceCents": 299,
+      "priceCents": 249,
       "gramsPerEach": 210,
-      "aliases": ["russet potato", "baking potatoes", "potatoes"]
+      "aliases": [
+        "russet potato",
+        "baking potatoes",
+        "potatoes"
+      ]
     },
     {
       "canonicalName": "sweet potatoes",
@@ -114,9 +223,12 @@
       "packageLabel": "3 lb bag",
       "packageQty": 3,
       "packageUnit": "lb",
-      "priceCents": 289,
+      "priceCents": 237,
       "gramsPerEach": 180,
-      "aliases": ["sweet potato", "yams"]
+      "aliases": [
+        "sweet potato",
+        "yams"
+      ]
     },
     {
       "canonicalName": "carrots",
@@ -127,10 +239,13 @@
       "packageLabel": "2 lb bag",
       "packageQty": 2,
       "packageUnit": "lb",
-      "priceCents": 179,
+      "priceCents": 199,
       "gramsPerCup": 128,
       "gramsPerEach": 61,
-      "aliases": ["carrot", "whole carrots"]
+      "aliases": [
+        "carrot",
+        "whole carrots"
+      ]
     },
     {
       "canonicalName": "celery",
@@ -141,9 +256,12 @@
       "packageLabel": "1 bunch",
       "packageQty": 1,
       "packageUnit": "bunch",
-      "priceCents": 169,
+      "priceCents": 129,
       "gramsPerCup": 101,
-      "aliases": ["celery stalks", "celery ribs"]
+      "aliases": [
+        "celery stalks",
+        "celery ribs"
+      ]
     },
     {
       "canonicalName": "lemon",
@@ -154,9 +272,13 @@
       "packageLabel": "1 lemon",
       "packageQty": 1,
       "packageUnit": "each",
-      "priceCents": 69,
+      "priceCents": 50,
       "gramsPerEach": 84,
-      "aliases": ["lemons", "fresh lemon", "lemon juice"]
+      "aliases": [
+        "lemons",
+        "fresh lemon",
+        "lemon juice"
+      ]
     },
     {
       "canonicalName": "lime",
@@ -167,9 +289,13 @@
       "packageLabel": "1 lime",
       "packageQty": 1,
       "packageUnit": "each",
-      "priceCents": 49,
+      "priceCents": 33,
       "gramsPerEach": 67,
-      "aliases": ["limes", "fresh lime", "lime juice"]
+      "aliases": [
+        "limes",
+        "fresh lime",
+        "lime juice"
+      ]
     },
     {
       "canonicalName": "cilantro",
@@ -180,9 +306,13 @@
       "packageLabel": "1 bunch",
       "packageQty": 1,
       "packageUnit": "bunch",
-      "priceCents": 89,
+      "priceCents": 79,
       "gramsPerCup": 16,
-      "aliases": ["fresh cilantro", "coriander leaves", "coriander"]
+      "aliases": [
+        "fresh cilantro",
+        "coriander leaves",
+        "coriander"
+      ]
     },
     {
       "canonicalName": "avocado",
@@ -193,9 +323,12 @@
       "packageLabel": "1 avocado",
       "packageQty": 1,
       "packageUnit": "each",
-      "priceCents": 119,
+      "priceCents": 99,
       "gramsPerEach": 150,
-      "aliases": ["avocados", "hass avocado"]
+      "aliases": [
+        "avocados",
+        "hass avocado"
+      ]
     },
     {
       "canonicalName": "broccoli",
@@ -206,33 +339,43 @@
       "packageLabel": "1 lb crown",
       "packageQty": 1,
       "packageUnit": "lb",
-      "priceCents": 189,
+      "priceCents": 149,
       "gramsPerCup": 91,
-      "aliases": ["broccoli florets", "broccoli crown"]
+      "aliases": [
+        "broccoli florets",
+        "broccoli crown"
+      ]
     },
     {
       "canonicalName": "sourdough bread",
       "displayName": "Sourdough Loaf",
       "category": "Bakery",
       "aisleCode": "bakery-deli",
-      "productName": "Woodman's Bakery Sourdough Loaf",
+      "productName": "Panera Bread Sourdough Loaf",
       "packageLabel": "16 oz loaf",
       "packageQty": 1,
       "packageUnit": "loaf",
-      "priceCents": 349,
-      "aliases": ["sourdough", "artisan bread", "crusty bread"]
+      "priceCents": 389,
+      "aliases": [
+        "sourdough",
+        "artisan bread",
+        "crusty bread"
+      ]
     },
     {
       "canonicalName": "flour tortillas",
       "displayName": "Flour Tortillas",
       "category": "Bakery",
       "aisleCode": "bakery-deli",
-      "productName": "Mission Soft Taco Flour Tortillas",
+      "productName": "Mission Super Soft Taco Flour Tortillas",
       "packageLabel": "10 ct pack",
       "packageQty": 10,
       "packageUnit": "each",
-      "priceCents": 279,
-      "aliases": ["tortillas", "soft tortillas"]
+      "priceCents": 250,
+      "aliases": [
+        "tortillas",
+        "soft tortillas"
+      ]
     },
     {
       "canonicalName": "deli rotisserie chicken",
@@ -244,7 +387,10 @@
       "packageQty": 1,
       "packageUnit": "each",
       "priceCents": 699,
-      "aliases": ["rotisserie chicken", "shredded chicken"]
+      "aliases": [
+        "rotisserie chicken",
+        "shredded chicken"
+      ]
     },
     {
       "canonicalName": "chicken breast",
@@ -255,9 +401,16 @@
       "packageLabel": "1.5 lb pack",
       "packageQty": 1.5,
       "packageUnit": "lb",
-      "priceCents": 499,
-      "aliases": ["chicken breasts", "boneless chicken breast", "boneless skinless chicken breast", "chicken cutlets"],
-      "receiptAliases": ["CHKN BRST BNLS LB"]
+      "priceCents": 599,
+      "aliases": [
+        "chicken breasts",
+        "boneless chicken breast",
+        "boneless skinless chicken breast",
+        "chicken cutlets"
+      ],
+      "receiptAliases": [
+        "CHKN BRST BNLS LB"
+      ]
     },
     {
       "canonicalName": "italian sausage",
@@ -268,44 +421,58 @@
       "packageLabel": "1 lb pack",
       "packageQty": 1,
       "packageUnit": "lb",
-      "priceCents": 399,
-      "aliases": ["mild italian sausage", "sweet italian sausage", "ground italian sausage"]
+      "priceCents": 539,
+      "aliases": [
+        "mild italian sausage",
+        "sweet italian sausage",
+        "ground italian sausage"
+      ]
     },
     {
       "canonicalName": "ground beef",
       "displayName": "Ground Beef (85/15)",
       "category": "Meat",
       "aisleCode": "meat-seafood",
-      "productName": "85/15 Lean Ground Beef",
+      "productName": "Black Canyon Angus 85/15 Ground Beef",
       "packageLabel": "1 lb pack",
       "packageQty": 1,
       "packageUnit": "lb",
-      "priceCents": 479,
-      "aliases": ["lean ground beef", "beef", "hamburger"]
+      "priceCents": 599,
+      "aliases": [
+        "lean ground beef",
+        "beef",
+        "hamburger"
+      ]
     },
     {
       "canonicalName": "bacon",
       "displayName": "Hardwood Smoked Bacon",
       "category": "Meat",
       "aisleCode": "meat-seafood",
-      "productName": "Patrick Cudahy Thick Cut Bacon",
+      "productName": "Patrick Cudahy Thick Slice Bacon",
       "packageLabel": "16 oz pack",
       "packageQty": 16,
       "packageUnit": "oz",
-      "priceCents": 529,
-      "aliases": ["smoked bacon", "thick cut bacon"]
+      "priceCents": 619,
+      "aliases": [
+        "smoked bacon",
+        "thick cut bacon"
+      ]
     },
     {
       "canonicalName": "salmon fillets",
       "displayName": "Atlantic Salmon Fillets",
       "category": "Seafood",
       "aisleCode": "meat-seafood",
-      "productName": "Fresh Atlantic Salmon Fillets",
+      "productName": "Patagonia Sea Farms Atlantic Salmon",
       "packageLabel": "1 lb pack",
       "packageQty": 1,
       "packageUnit": "lb",
-      "priceCents": 999,
-      "aliases": ["salmon", "salmon fillet"]
+      "priceCents": 1099,
+      "aliases": [
+        "salmon",
+        "salmon fillet"
+      ]
     },
     {
       "canonicalName": "nutritional yeast",
@@ -316,9 +483,11 @@
       "packageLabel": "4.5 oz shaker",
       "packageQty": 4.5,
       "packageUnit": "oz",
-      "priceCents": 549,
+      "priceCents": 449,
       "gramsPerCup": 60,
-      "aliases": ["nooch"]
+      "aliases": [
+        "nooch"
+      ]
     },
     {
       "canonicalName": "almond milk",
@@ -329,9 +498,11 @@
       "packageLabel": "64 fl oz carton",
       "packageQty": 64,
       "packageUnit": "fl_oz",
-      "priceCents": 319,
+      "priceCents": 379,
       "gramsPerCup": 240,
-      "aliases": ["almond milk unsweetened"]
+      "aliases": [
+        "almond milk unsweetened"
+      ]
     },
     {
       "canonicalName": "rolled oats",
@@ -342,9 +513,12 @@
       "packageLabel": "42 oz canister",
       "packageQty": 42,
       "packageUnit": "oz",
-      "priceCents": 429,
+      "priceCents": 519,
       "gramsPerCup": 90,
-      "aliases": ["oats", "old fashioned oats"]
+      "aliases": [
+        "oats",
+        "old fashioned oats"
+      ]
     },
     {
       "canonicalName": "smoked paprika",
@@ -355,10 +529,16 @@
       "packageLabel": "2.5 oz jar",
       "packageQty": 2.5,
       "packageUnit": "oz",
-      "priceCents": 299,
+      "priceCents": 149,
       "gramsPerCup": 110,
-      "aliases": ["spanish smoked paprika", "paprika", "pimenton"],
-      "receiptAliases": ["BADIA SMK PAPRIKA"]
+      "aliases": [
+        "spanish smoked paprika",
+        "paprika",
+        "pimenton"
+      ],
+      "receiptAliases": [
+        "BADIA SMK PAPRIKA"
+      ]
     },
     {
       "canonicalName": "ground cumin",
@@ -369,9 +549,11 @@
       "packageLabel": "1.5 oz jar",
       "packageQty": 1.5,
       "packageUnit": "oz",
-      "priceCents": 329,
+      "priceCents": 249,
       "gramsPerCup": 100,
-      "aliases": ["cumin"]
+      "aliases": [
+        "cumin"
+      ]
     },
     {
       "canonicalName": "garlic powder",
@@ -382,9 +564,11 @@
       "packageLabel": "3 oz jar",
       "packageQty": 3,
       "packageUnit": "oz",
-      "priceCents": 229,
+      "priceCents": 149,
       "gramsPerCup": 150,
-      "aliases": ["granulated garlic"]
+      "aliases": [
+        "granulated garlic"
+      ]
     },
     {
       "canonicalName": "onion powder",
@@ -395,7 +579,7 @@
       "packageLabel": "2.75 oz jar",
       "packageQty": 2.75,
       "packageUnit": "oz",
-      "priceCents": 229,
+      "priceCents": 149,
       "gramsPerCup": 115,
       "aliases": []
     },
@@ -408,7 +592,7 @@
       "packageLabel": "2.5 oz jar",
       "packageQty": 2.5,
       "packageUnit": "oz",
-      "priceCents": 289,
+      "priceCents": 239,
       "gramsPerCup": 120,
       "aliases": []
     },
@@ -417,13 +601,15 @@
       "displayName": "Italian Seasoning",
       "category": "Spices",
       "aisleCode": "baking-spices",
-      "productName": "McCormick Italian Seasoning",
+      "productName": "McCormick Perfect Pinch Italian Seasoning",
       "packageLabel": "0.95 oz jar",
       "packageQty": 0.95,
       "packageUnit": "oz",
-      "priceCents": 299,
+      "priceCents": 499,
       "gramsPerCup": 45,
-      "aliases": ["dried italian herbs"]
+      "aliases": [
+        "dried italian herbs"
+      ]
     },
     {
       "canonicalName": "dried oregano",
@@ -434,9 +620,11 @@
       "packageLabel": "0.75 oz jar",
       "packageQty": 0.75,
       "packageUnit": "oz",
-      "priceCents": 199,
+      "priceCents": 149,
       "gramsPerCup": 45,
-      "aliases": ["oregano"]
+      "aliases": [
+        "oregano"
+      ]
     },
     {
       "canonicalName": "ground cinnamon",
@@ -447,9 +635,11 @@
       "packageLabel": "2.37 oz jar",
       "packageQty": 2.37,
       "packageUnit": "oz",
-      "priceCents": 319,
+      "priceCents": 269,
       "gramsPerCup": 125,
-      "aliases": ["cinnamon"]
+      "aliases": [
+        "cinnamon"
+      ]
     },
     {
       "canonicalName": "red pepper flakes",
@@ -460,9 +650,12 @@
       "packageLabel": "1.5 oz jar",
       "packageQty": 1.5,
       "packageUnit": "oz",
-      "priceCents": 199,
+      "priceCents": 269,
       "gramsPerCup": 85,
-      "aliases": ["crushed red pepper", "chili flakes"]
+      "aliases": [
+        "crushed red pepper",
+        "chili flakes"
+      ]
     },
     {
       "canonicalName": "kosher salt",
@@ -473,9 +666,13 @@
       "packageLabel": "48 oz box",
       "packageQty": 48,
       "packageUnit": "oz",
-      "priceCents": 329,
+      "priceCents": 359,
       "gramsPerCup": 240,
-      "aliases": ["salt", "sea salt", "table salt"]
+      "aliases": [
+        "salt",
+        "sea salt",
+        "table salt"
+      ]
     },
     {
       "canonicalName": "black pepper",
@@ -486,22 +683,29 @@
       "packageLabel": "3 oz tin",
       "packageQty": 3,
       "packageUnit": "oz",
-      "priceCents": 369,
+      "priceCents": 449,
       "gramsPerCup": 115,
-      "aliases": ["ground black pepper", "pepper", "freshly ground black pepper"]
+      "aliases": [
+        "ground black pepper",
+        "pepper",
+        "freshly ground black pepper"
+      ]
     },
     {
       "canonicalName": "olive oil",
       "displayName": "Extra Virgin Olive Oil",
       "category": "Oils",
       "aisleCode": "baking-spices",
-      "productName": "Pompeian Extra Virgin Olive Oil",
+      "productName": "Pompeian Smooth Extra Virgin Olive Oil",
       "packageLabel": "16 fl oz bottle",
       "packageQty": 16,
       "packageUnit": "fl_oz",
-      "priceCents": 799,
+      "priceCents": 739,
       "gramsPerCup": 216,
-      "aliases": ["extra virgin olive oil", "evoo"]
+      "aliases": [
+        "extra virgin olive oil",
+        "evoo"
+      ]
     },
     {
       "canonicalName": "vegetable oil",
@@ -512,9 +716,12 @@
       "packageLabel": "48 fl oz bottle",
       "packageQty": 48,
       "packageUnit": "fl_oz",
-      "priceCents": 429,
+      "priceCents": 399,
       "gramsPerCup": 218,
-      "aliases": ["canola oil", "neutral oil"]
+      "aliases": [
+        "canola oil",
+        "neutral oil"
+      ]
     },
     {
       "canonicalName": "all-purpose flour",
@@ -525,9 +732,12 @@
       "packageLabel": "5 lb bag",
       "packageQty": 5,
       "packageUnit": "lb",
-      "priceCents": 349,
+      "priceCents": 319,
       "gramsPerCup": 125,
-      "aliases": ["flour", "ap flour"]
+      "aliases": [
+        "flour",
+        "ap flour"
+      ]
     },
     {
       "canonicalName": "granulated sugar",
@@ -538,9 +748,12 @@
       "packageLabel": "4 lb bag",
       "packageQty": 4,
       "packageUnit": "lb",
-      "priceCents": 329,
+      "priceCents": 369,
       "gramsPerCup": 200,
-      "aliases": ["sugar", "white sugar"]
+      "aliases": [
+        "sugar",
+        "white sugar"
+      ]
     },
     {
       "canonicalName": "brown sugar",
@@ -551,9 +764,12 @@
       "packageLabel": "2 lb bag",
       "packageQty": 2,
       "packageUnit": "lb",
-      "priceCents": 279,
+      "priceCents": 359,
       "gramsPerCup": 213,
-      "aliases": ["light brown sugar", "dark brown sugar"]
+      "aliases": [
+        "light brown sugar",
+        "dark brown sugar"
+      ]
     },
     {
       "canonicalName": "baking powder",
@@ -564,7 +780,7 @@
       "packageLabel": "8.1 oz can",
       "packageQty": 8.1,
       "packageUnit": "oz",
-      "priceCents": 249,
+      "priceCents": 259,
       "gramsPerCup": 192,
       "aliases": []
     },
@@ -578,8 +794,13 @@
       "packageQty": 16,
       "packageUnit": "oz",
       "priceCents": 179,
-      "aliases": ["rigatoni pasta", "penne"],
-      "receiptAliases": ["BARILLA RIGATONI 16Z"]
+      "aliases": [
+        "rigatoni pasta",
+        "penne"
+      ],
+      "receiptAliases": [
+        "BARILLA RIGATONI 16Z"
+      ]
     },
     {
       "canonicalName": "spaghetti",
@@ -591,31 +812,38 @@
       "packageQty": 16,
       "packageUnit": "oz",
       "priceCents": 179,
-      "aliases": ["spaghetti pasta", "linguine"]
+      "aliases": [
+        "spaghetti pasta",
+        "linguine"
+      ]
     },
     {
       "canonicalName": "jasmine rice",
       "displayName": "Jasmine Rice",
       "category": "Grains",
       "aisleCode": "pasta-grains",
-      "productName": "Mahatma Jasmine Rice",
+      "productName": "Riceland Jasmine Rice",
       "packageLabel": "2 lb bag",
       "packageQty": 2,
       "packageUnit": "lb",
-      "priceCents": 349,
+      "priceCents": 249,
       "gramsPerCup": 185,
-      "aliases": ["white rice", "long grain rice", "rice"]
+      "aliases": [
+        "white rice",
+        "long grain rice",
+        "rice"
+      ]
     },
     {
       "canonicalName": "quinoa",
       "displayName": "Tri-Color Quinoa",
       "category": "Grains",
       "aisleCode": "pasta-grains",
-      "productName": "Ancient Harvest Quinoa",
+      "productName": "Nature's Earthly Choice Organic Quinoa",
       "packageLabel": "12 oz bag",
       "packageQty": 12,
       "packageUnit": "oz",
-      "priceCents": 399,
+      "priceCents": 499,
       "gramsPerCup": 170,
       "aliases": []
     },
@@ -628,22 +856,28 @@
       "packageLabel": "32 fl oz carton",
       "packageQty": 32,
       "packageUnit": "fl_oz",
-      "priceCents": 229,
+      "priceCents": 199,
       "gramsPerCup": 240,
-      "aliases": ["chicken stock", "low sodium chicken broth"]
+      "aliases": [
+        "chicken stock",
+        "low sodium chicken broth"
+      ]
     },
     {
       "canonicalName": "crushed tomatoes",
       "displayName": "Crushed Tomatoes",
       "category": "Canned & Broths",
       "aisleCode": "canned-sauces",
-      "productName": "Tuttorosso Crushed Tomatoes",
+      "productName": "Red Gold Crushed Tomatoes",
       "packageLabel": "28 oz can",
       "packageQty": 28,
       "packageUnit": "oz",
-      "priceCents": 219,
+      "priceCents": 189,
       "gramsPerCup": 245,
-      "aliases": ["canned crushed tomatoes", "diced tomatoes"]
+      "aliases": [
+        "canned crushed tomatoes",
+        "diced tomatoes"
+      ]
     },
     {
       "canonicalName": "tomato paste",
@@ -654,7 +888,7 @@
       "packageLabel": "6 oz can",
       "packageQty": 6,
       "packageUnit": "oz",
-      "priceCents": 119,
+      "priceCents": 109,
       "gramsPerCup": 262,
       "aliases": []
     },
@@ -667,9 +901,11 @@
       "packageLabel": "15 oz can",
       "packageQty": 15,
       "packageUnit": "oz",
-      "priceCents": 119,
+      "priceCents": 139,
       "gramsPerCup": 172,
-      "aliases": ["canned black beans"]
+      "aliases": [
+        "canned black beans"
+      ]
     },
     {
       "canonicalName": "chickpeas",
@@ -680,9 +916,11 @@
       "packageLabel": "16 oz can",
       "packageQty": 16,
       "packageUnit": "oz",
-      "priceCents": 129,
+      "priceCents": 149,
       "gramsPerCup": 164,
-      "aliases": ["garbanzo beans"]
+      "aliases": [
+        "garbanzo beans"
+      ]
     },
     {
       "canonicalName": "marinara sauce",
@@ -695,7 +933,10 @@
       "packageUnit": "oz",
       "priceCents": 699,
       "gramsPerCup": 250,
-      "aliases": ["pasta sauce", "tomato sauce"]
+      "aliases": [
+        "pasta sauce",
+        "tomato sauce"
+      ]
     },
     {
       "canonicalName": "dijon mustard",
@@ -706,33 +947,37 @@
       "packageLabel": "10 oz jar",
       "packageQty": 10,
       "packageUnit": "oz",
-      "priceCents": 349,
+      "priceCents": 419,
       "gramsPerCup": 250,
-      "aliases": ["mustard"]
+      "aliases": [
+        "mustard"
+      ]
     },
     {
       "canonicalName": "honey",
       "displayName": "Clover Honey",
       "category": "Condiments",
       "aisleCode": "condiments-pantry",
-      "productName": "Local Wisconsin Clover Honey",
+      "productName": "Gunter's Pure Clover Honey",
       "packageLabel": "12 oz bottle",
       "packageQty": 12,
       "packageUnit": "oz",
-      "priceCents": 499,
+      "priceCents": 369,
       "gramsPerCup": 340,
-      "aliases": ["pure honey"]
+      "aliases": [
+        "pure honey"
+      ]
     },
     {
       "canonicalName": "maple syrup",
       "displayName": "Pure Maple Syrup",
       "category": "Breakfast",
       "aisleCode": "condiments-pantry",
-      "productName": "Pure Grade A Maple Syrup",
+      "productName": "Roth's Grade A Dark Pure Maple Syrup",
       "packageLabel": "12.5 fl oz bottle",
       "packageQty": 12.5,
       "packageUnit": "fl_oz",
-      "priceCents": 649,
+      "priceCents": 799,
       "gramsPerCup": 315,
       "aliases": []
     },
@@ -745,7 +990,7 @@
       "packageLabel": "16 oz jar",
       "packageQty": 16,
       "packageUnit": "oz",
-      "priceCents": 299,
+      "priceCents": 219,
       "gramsPerCup": 258,
       "aliases": []
     },
@@ -758,9 +1003,12 @@
       "packageLabel": "15 fl oz bottle",
       "packageQty": 15,
       "packageUnit": "fl_oz",
-      "priceCents": 329,
+      "priceCents": 379,
       "gramsPerCup": 255,
-      "aliases": ["low sodium soy sauce", "shoyu"]
+      "aliases": [
+        "low sodium soy sauce",
+        "shoyu"
+      ]
     },
     {
       "canonicalName": "coconut milk",
@@ -771,9 +1019,11 @@
       "packageLabel": "13.66 fl oz can",
       "packageQty": 13.66,
       "packageUnit": "fl_oz",
-      "priceCents": 249,
+      "priceCents": 389,
       "gramsPerCup": 240,
-      "aliases": ["canned coconut milk"]
+      "aliases": [
+        "canned coconut milk"
+      ]
     },
     {
       "canonicalName": "sesame oil",
@@ -784,9 +1034,11 @@
       "packageLabel": "5.5 fl oz bottle",
       "packageQty": 5.5,
       "packageUnit": "fl_oz",
-      "priceCents": 449,
+      "priceCents": 369,
       "gramsPerCup": 218,
-      "aliases": ["toasted sesame oil"]
+      "aliases": [
+        "toasted sesame oil"
+      ]
     },
     {
       "canonicalName": "sriracha",
@@ -797,9 +1049,11 @@
       "packageLabel": "17 oz bottle",
       "packageQty": 17,
       "packageUnit": "oz",
-      "priceCents": 429,
+      "priceCents": 349,
       "gramsPerCup": 250,
-      "aliases": ["sriracha sauce"]
+      "aliases": [
+        "sriracha sauce"
+      ]
     },
     {
       "canonicalName": "frozen broccoli florets",
@@ -810,22 +1064,27 @@
       "packageLabel": "12 oz bag",
       "packageQty": 12,
       "packageUnit": "oz",
-      "priceCents": 189,
+      "priceCents": 199,
       "gramsPerCup": 91,
-      "aliases": ["frozen broccoli"]
+      "aliases": [
+        "frozen broccoli"
+      ]
     },
     {
       "canonicalName": "frozen sweet corn",
       "displayName": "Frozen Sweet Corn",
       "category": "Frozen",
       "aisleCode": "frozen-mega",
-      "productName": "Green Giant Sweet Corn",
+      "productName": "Food Club Supersweet White Corn",
       "packageLabel": "16 oz bag",
       "packageQty": 16,
       "packageUnit": "oz",
-      "priceCents": 169,
+      "priceCents": 149,
       "gramsPerCup": 165,
-      "aliases": ["corn kernels", "frozen corn"]
+      "aliases": [
+        "corn kernels",
+        "frozen corn"
+      ]
     },
     {
       "canonicalName": "frozen mixed berries",
@@ -836,21 +1095,26 @@
       "packageLabel": "48 oz bag",
       "packageQty": 48,
       "packageUnit": "oz",
-      "priceCents": 999,
+      "priceCents": 1129,
       "gramsPerCup": 140,
-      "aliases": ["frozen berries", "mixed berries"]
+      "aliases": [
+        "frozen berries",
+        "mixed berries"
+      ]
     },
     {
       "canonicalName": "vanilla ice cream",
       "displayName": "Vanilla Bean Ice Cream",
       "category": "Frozen",
       "aisleCode": "frozen-mega",
-      "productName": "Cedar Crest Vanilla Bean Ice Cream",
+      "productName": "Cedar Crest Natural Vanilla Ice Cream",
       "packageLabel": "1.5 quart tub",
       "packageQty": 1.5,
       "packageUnit": "quart",
-      "priceCents": 449,
-      "aliases": ["ice cream"]
+      "priceCents": 519,
+      "aliases": [
+        "ice cream"
+      ]
     },
     {
       "canonicalName": "heavy cream",
@@ -861,10 +1125,16 @@
       "packageLabel": "1 pint carton",
       "packageQty": 1,
       "packageUnit": "pint",
-      "priceCents": 349,
+      "priceCents": 499,
       "gramsPerCup": 238,
-      "aliases": ["heavy whipping cream", "whipping cream", "thickened cream"],
-      "receiptAliases": ["KEMPS HVY CRM"]
+      "aliases": [
+        "heavy whipping cream",
+        "whipping cream",
+        "thickened cream"
+      ],
+      "receiptAliases": [
+        "KEMPS HVY CRM"
+      ]
     },
     {
       "canonicalName": "unsalted butter",
@@ -877,7 +1147,12 @@
       "packageUnit": "lb",
       "priceCents": 449,
       "gramsPerCup": 227,
-      "aliases": ["butter", "salted butter", "ghee", "margarine"]
+      "aliases": [
+        "butter",
+        "salted butter",
+        "ghee",
+        "margarine"
+      ]
     },
     {
       "canonicalName": "whole milk",
@@ -888,22 +1163,29 @@
       "packageLabel": "1 gallon jug",
       "packageQty": 1,
       "packageUnit": "gallon",
-      "priceCents": 339,
+      "priceCents": 489,
       "gramsPerCup": 244,
-      "aliases": ["milk", "2% milk"]
+      "aliases": [
+        "milk",
+        "2% milk"
+      ]
     },
     {
       "canonicalName": "large eggs",
       "displayName": "Large Eggs",
       "category": "Dairy",
       "aisleCode": "dairy-cheese",
-      "productName": "Grade A Large White Eggs (12 ct)",
+      "productName": "Pearl Valley Large Eggs (12 ct)",
       "packageLabel": "12 ct carton",
       "packageQty": 12,
       "packageUnit": "each",
-      "priceCents": 299,
+      "priceCents": 139,
       "gramsPerEach": 50,
-      "aliases": ["egg", "eggs", "large egg"]
+      "aliases": [
+        "egg",
+        "eggs",
+        "large egg"
+      ]
     },
     {
       "canonicalName": "parmesan cheese",
@@ -914,9 +1196,13 @@
       "packageLabel": "5 oz cup",
       "packageQty": 5,
       "packageUnit": "oz",
-      "priceCents": 399,
+      "priceCents": 349,
       "gramsPerCup": 100,
-      "aliases": ["grated parmesan", "parmesan", "parmigiano reggiano"]
+      "aliases": [
+        "grated parmesan",
+        "parmesan",
+        "parmigiano reggiano"
+      ]
     },
     {
       "canonicalName": "sharp cheddar cheese",
@@ -927,9 +1213,13 @@
       "packageLabel": "8 oz block",
       "packageQty": 8,
       "packageUnit": "oz",
-      "priceCents": 249,
+      "priceCents": 199,
       "gramsPerCup": 113,
-      "aliases": ["cheddar cheese", "shredded cheddar", "cheddar"]
+      "aliases": [
+        "cheddar cheese",
+        "shredded cheddar",
+        "cheddar"
+      ]
     },
     {
       "canonicalName": "cream cheese",
@@ -940,7 +1230,7 @@
       "packageLabel": "8 oz brick",
       "packageQty": 8,
       "packageUnit": "oz",
-      "priceCents": 269,
+      "priceCents": 299,
       "gramsPerCup": 232,
       "aliases": []
     },
@@ -953,9 +1243,13 @@
       "packageLabel": "32 oz tub",
       "packageQty": 32,
       "packageUnit": "oz",
-      "priceCents": 499,
+      "priceCents": 599,
       "gramsPerCup": 245,
-      "aliases": ["plain yogurt", "plain yoghurt", "yogurt"]
+      "aliases": [
+        "plain yogurt",
+        "plain yoghurt",
+        "yogurt"
+      ]
     },
     {
       "canonicalName": "sour cream",
@@ -966,7 +1260,7 @@
       "packageLabel": "16 oz tub",
       "packageQty": 16,
       "packageUnit": "oz",
-      "priceCents": 219,
+      "priceCents": 249,
       "gramsPerCup": 230,
       "aliases": []
     },
@@ -975,13 +1269,15 @@
       "displayName": "Medium Roast Ground Coffee",
       "category": "Beverages",
       "aisleCode": "beverages",
-      "productName": "Colectivo Blue Heeler Ground Coffee",
+      "productName": "Verena Street Lock & Dam #11 Ground Coffee",
       "packageLabel": "12 oz bag",
       "packageQty": 12,
       "packageUnit": "oz",
-      "priceCents": 899,
+      "priceCents": 699,
       "gramsPerCup": 85,
-      "aliases": ["coffee"]
+      "aliases": [
+        "coffee"
+      ]
     },
     {
       "canonicalName": "sparkling water",
@@ -992,8 +1288,10 @@
       "packageLabel": "12 can pack",
       "packageQty": 12,
       "packageUnit": "can",
-      "priceCents": 449,
-      "aliases": ["seltzer"]
+      "priceCents": 569,
+      "aliases": [
+        "seltzer"
+      ]
     },
     {
       "canonicalName": "paper towels",
@@ -1004,7 +1302,7 @@
       "packageLabel": "6 roll pack",
       "packageQty": 6,
       "packageUnit": "pack",
-      "priceCents": 749,
+      "priceCents": 899,
       "aliases": []
     },
     {
@@ -1012,7 +1310,7 @@
       "displayName": "Liquid Dish Soap",
       "category": "Household",
       "aisleCode": "household-paper",
-      "productName": "Dawn Ultra Dishwashing Liquid",
+      "productName": "Dawn Ultra Dish Soap Original",
       "packageLabel": "19.4 fl oz bottle",
       "packageQty": 19.4,
       "packageUnit": "fl_oz",
@@ -1024,13 +1322,17 @@
       "displayName": "Dry White Wine (Cooking / Table)",
       "category": "Beverages",
       "aisleCode": "liquor-store",
-      "productName": "Bota Box Pinot Grigio",
+      "productName": "Clos du Bois Pinot Grigio White Wine",
       "packageLabel": "750 ml bottle",
       "packageQty": 750,
       "packageUnit": "ml",
-      "priceCents": 799,
+      "priceCents": 899,
       "gramsPerCup": 236,
-      "aliases": ["white wine", "pinot grigio", "sauvignon blanc"]
+      "aliases": [
+        "white wine",
+        "pinot grigio",
+        "sauvignon blanc"
+      ]
     },
     {
       "canonicalName": "fresh ginger",
@@ -1041,9 +1343,14 @@
       "packageLabel": "4 oz piece",
       "packageQty": 4,
       "packageUnit": "oz",
-      "priceCents": 149,
+      "priceCents": 62,
       "gramsPerCup": 96,
-      "aliases": ["ginger", "ginger root", "minced ginger", "grated ginger"]
+      "aliases": [
+        "ginger",
+        "ginger root",
+        "minced ginger",
+        "grated ginger"
+      ]
     },
     {
       "canonicalName": "fresh parsley",
@@ -1054,35 +1361,45 @@
       "packageLabel": "1 bunch",
       "packageQty": 1,
       "packageUnit": "bunch",
-      "priceCents": 99,
+      "priceCents": 79,
       "gramsPerCup": 60,
-      "aliases": ["parsley", "italian parsley", "flat-leaf parsley"]
+      "aliases": [
+        "parsley",
+        "italian parsley",
+        "flat-leaf parsley"
+      ]
     },
     {
       "canonicalName": "fresh dill",
       "displayName": "Fresh Dill",
       "category": "Produce",
       "aisleCode": "produce",
-      "productName": "Fresh Dill Herb Pack",
+      "productName": "Local Roots Fresh Dill",
       "packageLabel": "0.75 oz pack",
       "packageQty": 0.75,
       "packageUnit": "oz",
-      "priceCents": 199,
+      "priceCents": 179,
       "gramsPerCup": 12,
-      "aliases": ["dill", "dill weed"]
+      "aliases": [
+        "dill",
+        "dill weed"
+      ]
     },
     {
       "canonicalName": "fresh basil",
       "displayName": "Fresh Basil",
       "category": "Produce",
       "aisleCode": "produce",
-      "productName": "Fresh Sweet Basil Pack",
+      "productName": "Local Roots Fresh Sweet Basil",
       "packageLabel": "0.75 oz pack",
       "packageQty": 0.75,
       "packageUnit": "oz",
-      "priceCents": 199,
+      "priceCents": 179,
       "gramsPerCup": 24,
-      "aliases": ["basil", "basil leaves"]
+      "aliases": [
+        "basil",
+        "basil leaves"
+      ]
     },
     {
       "canonicalName": "green onions",
@@ -1093,9 +1410,13 @@
       "packageLabel": "1 bunch",
       "packageQty": 1,
       "packageUnit": "bunch",
-      "priceCents": 89,
+      "priceCents": 99,
       "gramsPerCup": 100,
-      "aliases": ["scallions", "green onion", "spring onions"]
+      "aliases": [
+        "scallions",
+        "green onion",
+        "spring onions"
+      ]
     },
     {
       "canonicalName": "red onion",
@@ -1108,7 +1429,9 @@
       "packageUnit": "lb",
       "priceCents": 129,
       "gramsPerEach": 150,
-      "aliases": ["red onions"]
+      "aliases": [
+        "red onions"
+      ]
     },
     {
       "canonicalName": "jalapeno",
@@ -1119,22 +1442,29 @@
       "packageLabel": "1 pepper",
       "packageQty": 1,
       "packageUnit": "each",
-      "priceCents": 29,
+      "priceCents": 10,
       "gramsPerEach": 20,
-      "aliases": ["jalapenos", "jalapeno pepper"]
+      "aliases": [
+        "jalapenos",
+        "jalapeno pepper"
+      ]
     },
     {
       "canonicalName": "mushrooms",
       "displayName": "Baby Bella / Cremini Mushrooms",
       "category": "Produce",
       "aisleCode": "produce",
-      "productName": "Sliced Baby Bella Mushrooms",
+      "productName": "Peeters Mushroom Farm Sliced Cremini Mushrooms",
       "packageLabel": "8 oz pack",
       "packageQty": 8,
       "packageUnit": "oz",
       "priceCents": 229,
       "gramsPerCup": 70,
-      "aliases": ["cremini mushrooms", "button mushrooms", "sliced mushrooms"]
+      "aliases": [
+        "cremini mushrooms",
+        "button mushrooms",
+        "sliced mushrooms"
+      ]
     },
     {
       "canonicalName": "apples",
@@ -1145,9 +1475,13 @@
       "packageLabel": "3 lb bag",
       "packageQty": 3,
       "packageUnit": "lb",
-      "priceCents": 349,
+      "priceCents": 449,
       "gramsPerEach": 182,
-      "aliases": ["apple", "gala apple", "honeycrisp apple"]
+      "aliases": [
+        "apple",
+        "gala apple",
+        "honeycrisp apple"
+      ]
     },
     {
       "canonicalName": "bananas",
@@ -1160,7 +1494,9 @@
       "packageUnit": "lb",
       "priceCents": 118,
       "gramsPerEach": 118,
-      "aliases": ["banana"]
+      "aliases": [
+        "banana"
+      ]
     },
     {
       "canonicalName": "cucumber",
@@ -1171,9 +1507,12 @@
       "packageLabel": "1 cucumber",
       "packageQty": 1,
       "packageUnit": "each",
-      "priceCents": 129,
+      "priceCents": 200,
       "gramsPerEach": 300,
-      "aliases": ["cucumbers", "english cucumber"]
+      "aliases": [
+        "cucumbers",
+        "english cucumber"
+      ]
     },
     {
       "canonicalName": "romaine lettuce",
@@ -1184,9 +1523,14 @@
       "packageLabel": "3 ct pack",
       "packageQty": 3,
       "packageUnit": "each",
-      "priceCents": 299,
+      "priceCents": 350,
       "gramsPerCup": 47,
-      "aliases": ["lettuce", "romaine", "salad greens", "mixed greens"]
+      "aliases": [
+        "lettuce",
+        "romaine",
+        "salad greens",
+        "mixed greens"
+      ]
     },
     {
       "canonicalName": "zucchini",
@@ -1197,9 +1541,12 @@
       "packageLabel": "1 zucchini",
       "packageQty": 1,
       "packageUnit": "each",
-      "priceCents": 89,
+      "priceCents": 99,
       "gramsPerEach": 196,
-      "aliases": ["zucchinis", "courgette"]
+      "aliases": [
+        "zucchinis",
+        "courgette"
+      ]
     },
     {
       "canonicalName": "hamburger buns",
@@ -1210,8 +1557,10 @@
       "packageLabel": "8 ct pack",
       "packageQty": 8,
       "packageUnit": "each",
-      "priceCents": 249,
-      "aliases": ["burger buns"]
+      "priceCents": 299,
+      "aliases": [
+        "burger buns"
+      ]
     },
     {
       "canonicalName": "brioche slider buns",
@@ -1222,8 +1571,12 @@
       "packageLabel": "12 ct pack",
       "packageQty": 12,
       "packageUnit": "each",
-      "priceCents": 449,
-      "aliases": ["slider buns", "brioche buns", "dinner rolls"]
+      "priceCents": 649,
+      "aliases": [
+        "slider buns",
+        "brioche buns",
+        "dinner rolls"
+      ]
     },
     {
       "canonicalName": "sandwich bread",
@@ -1235,7 +1588,11 @@
       "packageQty": 1,
       "packageUnit": "loaf",
       "priceCents": 279,
-      "aliases": ["white bread", "wheat bread", "bread"]
+      "aliases": [
+        "white bread",
+        "wheat bread",
+        "bread"
+      ]
     },
     {
       "canonicalName": "panko breadcrumbs",
@@ -1246,21 +1603,29 @@
       "packageLabel": "8 oz box",
       "packageQty": 8,
       "packageUnit": "oz",
-      "priceCents": 229,
+      "priceCents": 219,
       "gramsPerCup": 60,
-      "aliases": ["panko", "breadcrumbs", "bread crumbs"]
+      "aliases": [
+        "panko",
+        "breadcrumbs",
+        "bread crumbs"
+      ]
     },
     {
       "canonicalName": "saltine crackers",
       "displayName": "Saltine / Butter Crackers",
       "category": "Snacks",
       "aisleCode": "condiments-pantry",
-      "productName": "Ritz / Saltine Crackers",
+      "productName": "Ritz Original Crackers",
       "packageLabel": "13.7 oz box",
       "packageQty": 13.7,
       "packageUnit": "oz",
-      "priceCents": 349,
-      "aliases": ["crackers", "ritz crackers", "graham crackers"]
+      "priceCents": 399,
+      "aliases": [
+        "crackers",
+        "ritz crackers",
+        "graham crackers"
+      ]
     },
     {
       "canonicalName": "biscuit dough",
@@ -1271,20 +1636,28 @@
       "packageLabel": "8 ct tube",
       "packageQty": 8,
       "packageUnit": "each",
-      "priceCents": 269,
-      "aliases": ["biscuits", "refrigerated biscuits", "canned biscuits"]
+      "priceCents": 250,
+      "aliases": [
+        "biscuits",
+        "refrigerated biscuits",
+        "canned biscuits"
+      ]
     },
     {
       "canonicalName": "chicken thighs",
       "displayName": "Boneless Skinless Chicken Thighs",
       "category": "Meat",
       "aisleCode": "meat-seafood",
-      "productName": "Boneless Skinless Chicken Thighs",
+      "productName": "Miller Boneless Skinless Chicken Thighs",
       "packageLabel": "1.5 lb pack",
       "packageQty": 1.5,
       "packageUnit": "lb",
-      "priceCents": 479,
-      "aliases": ["boneless skinless chicken thighs", "chicken thigh fillets", "chicken thigh"]
+      "priceCents": 824,
+      "aliases": [
+        "boneless skinless chicken thighs",
+        "chicken thigh fillets",
+        "chicken thigh"
+      ]
     },
     {
       "canonicalName": "breakfast sausage",
@@ -1295,8 +1668,13 @@
       "packageLabel": "16 oz roll",
       "packageQty": 16,
       "packageUnit": "oz",
-      "priceCents": 429,
-      "aliases": ["pork sausage", "jimmy dean sausage", "sausage jimmy deans", "breakfast sausage roll"]
+      "priceCents": 399,
+      "aliases": [
+        "pork sausage",
+        "jimmy dean sausage",
+        "sausage jimmy deans",
+        "breakfast sausage roll"
+      ]
     },
     {
       "canonicalName": "ground turkey",
@@ -1307,8 +1685,10 @@
       "packageLabel": "1 lb pack",
       "packageQty": 1,
       "packageUnit": "lb",
-      "priceCents": 449,
-      "aliases": ["turkey"]
+      "priceCents": 599,
+      "aliases": [
+        "turkey"
+      ]
     },
     {
       "canonicalName": "pepperoni",
@@ -1319,8 +1699,10 @@
       "packageLabel": "6 oz pack",
       "packageQty": 6,
       "packageUnit": "oz",
-      "priceCents": 349,
-      "aliases": ["pepperoni slices"]
+      "priceCents": 399,
+      "aliases": [
+        "pepperoni slices"
+      ]
     },
     {
       "canonicalName": "cayenne pepper",
@@ -1331,9 +1713,13 @@
       "packageLabel": "1.5 oz jar",
       "packageQty": 1.5,
       "packageUnit": "oz",
-      "priceCents": 299,
+      "priceCents": 339,
       "gramsPerCup": 100,
-      "aliases": ["cayenne", "cayenne pepper powder", "ground cayenne"]
+      "aliases": [
+        "cayenne",
+        "cayenne pepper powder",
+        "ground cayenne"
+      ]
     },
     {
       "canonicalName": "turmeric",
@@ -1344,20 +1730,24 @@
       "packageLabel": "1.7 oz jar",
       "packageQty": 1.7,
       "packageUnit": "oz",
-      "priceCents": 329,
+      "priceCents": 399,
       "gramsPerCup": 120,
-      "aliases": ["ground turmeric", "turmeric powder", "tumeric powder"]
+      "aliases": [
+        "ground turmeric",
+        "turmeric powder",
+        "tumeric powder"
+      ]
     },
     {
       "canonicalName": "garam masala",
       "displayName": "Garam Masala",
       "category": "Spices",
       "aisleCode": "international",
-      "productName": "Deep / McCormick Garam Masala",
+      "productName": "McCormick Gourmet Garam Masala",
       "packageLabel": "2 oz jar",
       "packageQty": 2,
       "packageUnit": "oz",
-      "priceCents": 349,
+      "priceCents": 499,
       "gramsPerCup": 110,
       "aliases": []
     },
@@ -1370,9 +1760,12 @@
       "packageLabel": "8 oz shaker",
       "packageQty": 8,
       "packageUnit": "oz",
-      "priceCents": 269,
+      "priceCents": 299,
       "gramsPerCup": 240,
-      "aliases": ["lawry's seasoned salt", "lawrys seasoned salt"]
+      "aliases": [
+        "lawry's seasoned salt",
+        "lawrys seasoned salt"
+      ]
     },
     {
       "canonicalName": "creole seasoning",
@@ -1383,9 +1776,13 @@
       "packageLabel": "8 oz shaker",
       "packageQty": 8,
       "packageUnit": "oz",
-      "priceCents": 249,
+      "priceCents": 250,
       "gramsPerCup": 180,
-      "aliases": ["new orleans seasoning", "cajun seasoning", "fry seasoning"]
+      "aliases": [
+        "new orleans seasoning",
+        "cajun seasoning",
+        "fry seasoning"
+      ]
     },
     {
       "canonicalName": "ranch seasoning",
@@ -1398,7 +1795,10 @@
       "packageUnit": "oz",
       "priceCents": 189,
       "gramsPerCup": 140,
-      "aliases": ["hidden valley ranch seasoning", "ranch dressing mix"]
+      "aliases": [
+        "hidden valley ranch seasoning",
+        "ranch dressing mix"
+      ]
     },
     {
       "canonicalName": "chicken bouillon",
@@ -1409,9 +1809,12 @@
       "packageLabel": "7.9 oz jar",
       "packageQty": 7.9,
       "packageUnit": "oz",
-      "priceCents": 329,
+      "priceCents": 299,
       "gramsPerCup": 200,
-      "aliases": ["chicken bouillon powder", "chicken base"]
+      "aliases": [
+        "chicken bouillon powder",
+        "chicken base"
+      ]
     },
     {
       "canonicalName": "msg",
@@ -1422,9 +1825,12 @@
       "packageLabel": "4.5 oz shaker",
       "packageQty": 4.5,
       "packageUnit": "oz",
-      "priceCents": 349,
+      "priceCents": 399,
       "gramsPerCup": 200,
-      "aliases": ["monosodium glutamate", "accent seasoning"]
+      "aliases": [
+        "monosodium glutamate",
+        "accent seasoning"
+      ]
     },
     {
       "canonicalName": "cornstarch",
@@ -1435,9 +1841,11 @@
       "packageLabel": "16 oz tub",
       "packageQty": 16,
       "packageUnit": "oz",
-      "priceCents": 229,
+      "priceCents": 199,
       "gramsPerCup": 128,
-      "aliases": ["corn starch"]
+      "aliases": [
+        "corn starch"
+      ]
     },
     {
       "canonicalName": "vanilla extract",
@@ -1450,7 +1858,9 @@
       "packageUnit": "fl_oz",
       "priceCents": 599,
       "gramsPerCup": 208,
-      "aliases": ["vanilla"]
+      "aliases": [
+        "vanilla"
+      ]
     },
     {
       "canonicalName": "baking soda",
@@ -1470,13 +1880,16 @@
       "displayName": "Chopped Pecans",
       "category": "Baking",
       "aisleCode": "baking-spices",
-      "productName": "Fisher Chopped Pecans",
+      "productName": "Eillien's Fine Ground Pecans",
       "packageLabel": "4 oz bag",
       "packageQty": 4,
       "packageUnit": "oz",
-      "priceCents": 399,
+      "priceCents": 189,
       "gramsPerCup": 110,
-      "aliases": ["pecan halves", "pecan"]
+      "aliases": [
+        "pecan halves",
+        "pecan"
+      ]
     },
     {
       "canonicalName": "instant pudding mix",
@@ -1488,7 +1901,11 @@
       "packageQty": 3.4,
       "packageUnit": "oz",
       "priceCents": 149,
-      "aliases": ["pudding mix", "vanilla pudding mix", "chocolate pudding mix"]
+      "aliases": [
+        "pudding mix",
+        "vanilla pudding mix",
+        "chocolate pudding mix"
+      ]
     },
     {
       "canonicalName": "beef broth",
@@ -1499,9 +1916,11 @@
       "packageLabel": "32 fl oz carton",
       "packageQty": 32,
       "packageUnit": "fl_oz",
-      "priceCents": 229,
+      "priceCents": 199,
       "gramsPerCup": 240,
-      "aliases": ["beef stock"]
+      "aliases": [
+        "beef stock"
+      ]
     },
     {
       "canonicalName": "vegetable broth",
@@ -1512,22 +1931,29 @@
       "packageLabel": "32 fl oz carton",
       "packageQty": 32,
       "packageUnit": "fl_oz",
-      "priceCents": 229,
+      "priceCents": 199,
       "gramsPerCup": 240,
-      "aliases": ["vegetable stock", "veggie broth"]
+      "aliases": [
+        "vegetable stock",
+        "veggie broth"
+      ]
     },
     {
       "canonicalName": "tomato passata",
       "displayName": "Tomato Passata / Puree",
       "category": "Canned & Broths",
       "aisleCode": "canned-sauces",
-      "productName": "Mutti / Contadina Tomato Puree",
+      "productName": "Mutti Passata Tomato Puree",
       "packageLabel": "24 oz jar",
       "packageQty": 24,
       "packageUnit": "oz",
-      "priceCents": 299,
+      "priceCents": 349,
       "gramsPerCup": 250,
-      "aliases": ["passata", "tomato puree", "crushed tomato puree"]
+      "aliases": [
+        "passata",
+        "tomato puree",
+        "crushed tomato puree"
+      ]
     },
     {
       "canonicalName": "mayonnaise",
@@ -1538,9 +1964,11 @@
       "packageLabel": "30 fl oz jar",
       "packageQty": 30,
       "packageUnit": "fl_oz",
-      "priceCents": 499,
+      "priceCents": 629,
       "gramsPerCup": 220,
-      "aliases": ["mayo"]
+      "aliases": [
+        "mayo"
+      ]
     },
     {
       "canonicalName": "hot sauce",
@@ -1551,9 +1979,13 @@
       "packageLabel": "12 fl oz bottle",
       "packageQty": 12,
       "packageUnit": "fl_oz",
-      "priceCents": 329,
+      "priceCents": 369,
       "gramsPerCup": 240,
-      "aliases": ["frank's redhot", "buffalo sauce", "tabasco"]
+      "aliases": [
+        "frank's redhot",
+        "buffalo sauce",
+        "tabasco"
+      ]
     },
     {
       "canonicalName": "dill pickles",
@@ -1564,9 +1996,13 @@
       "packageLabel": "24 fl oz jar",
       "packageQty": 24,
       "packageUnit": "fl_oz",
-      "priceCents": 299,
+      "priceCents": 359,
       "gramsPerCup": 150,
-      "aliases": ["pickles", "pickle juice", "pickle slices"]
+      "aliases": [
+        "pickles",
+        "pickle juice",
+        "pickle slices"
+      ]
     },
     {
       "canonicalName": "ketchup",
@@ -1577,7 +2013,7 @@
       "packageLabel": "32 oz bottle",
       "packageQty": 32,
       "packageUnit": "oz",
-      "priceCents": 379,
+      "priceCents": 479,
       "gramsPerCup": 240,
       "aliases": []
     },
@@ -1590,9 +2026,11 @@
       "packageLabel": "10 fl oz bottle",
       "packageQty": 10,
       "packageUnit": "fl_oz",
-      "priceCents": 399,
+      "priceCents": 449,
       "gramsPerCup": 255,
-      "aliases": ["worcestershire"]
+      "aliases": [
+        "worcestershire"
+      ]
     },
     {
       "canonicalName": "bbq sauce",
@@ -1605,7 +2043,9 @@
       "packageUnit": "oz",
       "priceCents": 229,
       "gramsPerCup": 280,
-      "aliases": ["barbecue sauce"]
+      "aliases": [
+        "barbecue sauce"
+      ]
     },
     {
       "canonicalName": "apple cider vinegar",
@@ -1616,9 +2056,11 @@
       "packageLabel": "16 fl oz bottle",
       "packageQty": 16,
       "packageUnit": "fl_oz",
-      "priceCents": 349,
+      "priceCents": 399,
       "gramsPerCup": 240,
-      "aliases": ["cider vinegar"]
+      "aliases": [
+        "cider vinegar"
+      ]
     },
     {
       "canonicalName": "white vinegar",
@@ -1629,9 +2071,12 @@
       "packageLabel": "32 fl oz bottle",
       "packageQty": 32,
       "packageUnit": "fl_oz",
-      "priceCents": 229,
+      "priceCents": 259,
       "gramsPerCup": 240,
-      "aliases": ["distilled vinegar", "vinegar"]
+      "aliases": [
+        "distilled vinegar",
+        "vinegar"
+      ]
     },
     {
       "canonicalName": "balsamic vinegar",
@@ -1642,7 +2087,7 @@
       "packageLabel": "16 fl oz bottle",
       "packageQty": 16,
       "packageUnit": "fl_oz",
-      "priceCents": 429,
+      "priceCents": 419,
       "gramsPerCup": 255,
       "aliases": []
     },
@@ -1655,9 +2100,11 @@
       "packageLabel": "16 oz jar",
       "packageQty": 16,
       "packageUnit": "oz",
-      "priceCents": 279,
+      "priceCents": 299,
       "gramsPerCup": 240,
-      "aliases": ["jarred salsa"]
+      "aliases": [
+        "jarred salsa"
+      ]
     },
     {
       "canonicalName": "buttermilk",
@@ -1668,9 +2115,11 @@
       "packageLabel": "1 quart carton",
       "packageQty": 1,
       "packageUnit": "quart",
-      "priceCents": 269,
+      "priceCents": 229,
       "gramsPerCup": 245,
-      "aliases": ["lowfat buttermilk"]
+      "aliases": [
+        "lowfat buttermilk"
+      ]
     },
     {
       "canonicalName": "mozzarella cheese",
@@ -1681,9 +2130,13 @@
       "packageLabel": "8 oz bag",
       "packageQty": 8,
       "packageUnit": "oz",
-      "priceCents": 249,
+      "priceCents": 199,
       "gramsPerCup": 113,
-      "aliases": ["mozzarella shredded cheese", "shredded mozzarella", "mozzarella"]
+      "aliases": [
+        "mozzarella shredded cheese",
+        "shredded mozzarella",
+        "mozzarella"
+      ]
     },
     {
       "canonicalName": "american cheese",
@@ -1694,21 +2147,26 @@
       "packageLabel": "12 oz pack",
       "packageQty": 12,
       "packageUnit": "oz",
-      "priceCents": 349,
-      "aliases": ["american cheese slices", "kraft singles"]
+      "priceCents": 399,
+      "aliases": [
+        "american cheese slices",
+        "kraft singles"
+      ]
     },
     {
       "canonicalName": "half and half",
       "displayName": "Half & Half",
       "category": "Dairy",
       "aisleCode": "dairy-cheese",
-      "productName": "Kemps Half & Half",
+      "productName": "Kemps Fresh Half & Half",
       "packageLabel": "1 pint carton",
       "packageQty": 1,
       "packageUnit": "pint",
-      "priceCents": 249,
+      "priceCents": 169,
       "gramsPerCup": 242,
-      "aliases": ["half & half"]
+      "aliases": [
+        "half & half"
+      ]
     },
     {
       "canonicalName": "frozen pizza",
@@ -1719,8 +2177,11 @@
       "packageLabel": "1 frozen pizza",
       "packageQty": 1,
       "packageUnit": "each",
-      "priceCents": 449,
-      "aliases": ["red baron pizza", "pepperoni pizza"]
+      "priceCents": 489,
+      "aliases": [
+        "red baron pizza",
+        "pepperoni pizza"
+      ]
     },
     {
       "canonicalName": "frozen peas",
@@ -1731,9 +2192,94 @@
       "packageLabel": "12 oz bag",
       "packageQty": 12,
       "packageUnit": "oz",
-      "priceCents": 169,
+      "priceCents": 129,
       "gramsPerCup": 145,
-      "aliases": ["peas"]
+      "aliases": [
+        "peas"
+      ]
+    },
+    {
+      "canonicalName": "oyster sauce",
+      "displayName": "Oyster Sauce",
+      "category": "International",
+      "aisleCode": "international",
+      "productName": "Lee Kum Kee Panda Brand Oyster Sauce",
+      "packageLabel": "18 oz bottle",
+      "packageQty": 18,
+      "packageUnit": "oz",
+      "priceCents": 289,
+      "gramsPerCup": 290,
+      "aliases": [
+        "panda brand oyster sauce"
+      ]
+    },
+    {
+      "canonicalName": "fish sauce",
+      "displayName": "Fish Sauce",
+      "category": "International",
+      "aisleCode": "international",
+      "productName": "Thai Kitchen Premium Fish Sauce",
+      "packageLabel": "6.76 fl oz bottle",
+      "packageQty": 6.76,
+      "packageUnit": "fl_oz",
+      "priceCents": 469,
+      "gramsPerCup": 260,
+      "aliases": [
+        "asian fish sauce"
+      ]
+    },
+    {
+      "canonicalName": "chili crisp oil",
+      "displayName": "Chili Crisp Oil",
+      "category": "International",
+      "aisleCode": "international",
+      "productName": "Mr Bing Spicy Chili Crisp",
+      "packageLabel": "7 oz jar",
+      "packageQty": 7,
+      "packageUnit": "oz",
+      "priceCents": 899,
+      "gramsPerCup": 220,
+      "aliases": [
+        "chilli crisp oil",
+        "chili crisp",
+        "spicy chili crisp"
+      ]
+    },
+    {
+      "canonicalName": "rice wine vinegar",
+      "displayName": "Rice Wine Vinegar",
+      "category": "International",
+      "aisleCode": "international",
+      "productName": "Kikkoman Rice Vinegar",
+      "packageLabel": "10 fl oz bottle",
+      "packageQty": 10,
+      "packageUnit": "fl_oz",
+      "priceCents": 169,
+      "gramsPerCup": 240,
+      "aliases": [
+        "rice vinegar",
+        "seasoned rice vinegar"
+      ]
+    },
+    {
+      "canonicalName": "lemongrass",
+      "displayName": "Fresh Lemongrass",
+      "category": "Produce",
+      "aisleCode": "produce",
+      "productName": "Organic Fresh Lemongrass (2 ct)",
+      "packageLabel": "2 stick pack",
+      "packageQty": 2,
+      "packageUnit": "stick",
+      "priceCents": 179,
+      "gramsPerEach": 25,
+      "aliases": [
+        "fresh lemongrass",
+        "lemongrass stalks",
+        "lemongrass sticks"
+      ],
+      "receiptAliases": [
+        "LR LEMONGRASS 2CT"
+      ]
     }
   ]
 }
