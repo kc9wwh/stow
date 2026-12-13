@@ -17,14 +17,17 @@ import {
   ChevronUp,
   Layers,
 } from "lucide-react";
-import { formatCents, formatShortDate, getMondayIso } from "@/lib/format";
+import {
+  formatCents,
+  formatShortDate,
+  getOrderedDayNamesForWeekStartDate,
+  getWeekStartIso,
+} from "@/lib/format";
 import { parseNumericDraft } from "@/lib/numeric-input";
 import type { MealPlanPricingResult } from "@/lib/pricing/types";
 import { useApp } from "@/components/providers/AppProvider";
 import { QuickAddStoreItemModal } from "@/components/stores/QuickAddStoreItemModal";
 import { QuantityStepper } from "@/components/ui/QuantityStepper";
-
-const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 interface PlanEntry {
   id: string;
@@ -44,6 +47,8 @@ interface PlanEntry {
 
 interface PlanResponse {
   plan: { id: string; weekStartDate: string; title: string };
+  weekStartDay: 0 | 1;
+  dayLabels: string[];
   store: { id: string; name: string; location: string };
   entries: PlanEntry[];
   pricing: MealPlanPricingResult;
@@ -59,8 +64,8 @@ interface RecipeOption {
 
 export default function PlanPage() {
   const router = useRouter();
-  const { notify } = useApp();
-  const [weekStart, setWeekStart] = useState(() => getMondayIso(0));
+  const { weekStartDay, notify } = useApp();
+  const [selectedWeekStart, setSelectedWeekStart] = useState<string | null>(null);
   const [data, setData] = useState<PlanResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -81,7 +86,10 @@ export default function PlanPage() {
 
   const loadPlan = useCallback(async () => {
     try {
-      const res = await fetch(`/api/meal-plans?week=${weekStart}`, {
+      const endpoint = selectedWeekStart
+        ? `/api/meal-plans?week=${selectedWeekStart}`
+        : "/api/meal-plans";
+      const res = await fetch(endpoint, {
         cache: "no-store",
       });
       if (res.ok) {
@@ -91,7 +99,7 @@ export default function PlanPage() {
     } finally {
       setLoading(false);
     }
-  }, [weekStart]);
+  }, [selectedWeekStart]);
 
   useEffect(() => {
     setLoading(true);
@@ -244,8 +252,17 @@ export default function PlanPage() {
     }
   };
 
+  const displayedWeekStart =
+    data?.plan.weekStartDate ??
+    selectedWeekStart ??
+    getWeekStartIso(weekStartDay, 0);
+  const dayNames =
+    data?.dayLabels ?? getOrderedDayNamesForWeekStartDate(displayedWeekStart);
+
   const shiftWeek = (offset: number) => {
-    setWeekStart((prev) => getMondayIso(offset, prev));
+    const effectiveStartDay = data?.weekStartDay ?? weekStartDay;
+    const base = selectedWeekStart ?? data?.plan.weekStartDate ?? getWeekStartIso(effectiveStartDay, 0);
+    setSelectedWeekStart(getWeekStartIso(effectiveStartDay, offset, base));
   };
 
   const pricing = data?.pricing;
@@ -266,8 +283,8 @@ export default function PlanPage() {
           <div className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
             Weekly Plan
           </div>
-          <div className="text-sm font-bold">
-            Week of {formatShortDate(weekStart)}
+          <div data-testid="plan-week-title" className="text-sm font-bold">
+            Week of {formatShortDate(displayedWeekStart)}
           </div>
         </div>
         <button
@@ -452,7 +469,7 @@ export default function PlanPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                      <span>{DAY_NAMES[entry.dayOfWeek] ?? "Day"}</span>
+                      <span>{dayNames[entry.dayOfWeek] ?? "Day"}</span>
                       <span>·</span>
                       <span>{entry.mealSlot}</span>
                       {entry.cookedAt && (
@@ -647,16 +664,22 @@ export default function PlanPage() {
 
             <div className="grid grid-cols-3 gap-2.5">
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                <label
+                  htmlFor="add-meal-day"
+                  className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                >
                   Day
                 </label>
                 <select
+                  id="add-meal-day"
+                  data-testid="add-meal-day-select"
+                  aria-label="Day"
                   value={selectedDay}
                   onChange={(e) => setSelectedDay(Number(e.target.value))}
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-sm"
                 >
-                  {DAY_NAMES.map((d, idx) => (
-                    <option key={d} value={idx}>
+                  {dayNames.map((d, idx) => (
+                    <option key={`${d}-${idx}`} value={idx}>
                       {d}
                     </option>
                   ))}

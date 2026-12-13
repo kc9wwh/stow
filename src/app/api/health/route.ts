@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { getAIProviderStatus } from "@/lib/ai";
+import { getWeekStartDaySetting } from "@/lib/settings/week-start";
 import { getActiveStore } from "@/lib/stores/active";
 
 export async function GET() {
@@ -8,6 +9,7 @@ export async function GET() {
     const db = getDb();
     const store = getActiveStore(db);
     const ai = getAIProviderStatus(db);
+    const weekStartDay = getWeekStartDaySetting(db);
     return NextResponse.json({
       ok: true,
       activeStore: {
@@ -17,6 +19,7 @@ export async function GET() {
         location: store.location,
       },
       ai,
+      weekStartDay,
     });
   } catch (err) {
     return NextResponse.json(

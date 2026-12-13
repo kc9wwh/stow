@@ -7,6 +7,7 @@ import React, {
   useEffect,
   useState,
 } from "react";
+import { parseWeekStartDay, type WeekStartDay } from "@/lib/format";
 
 export interface HouseholdMember {
   id: string;
@@ -44,6 +45,7 @@ interface AppContextValue {
   setActiveUserId: (id: string) => void;
   activeStore: ActiveStoreSummary | null;
   aiStatus: AIStatusSummary | null;
+  weekStartDay: WeekStartDay;
   theme: "light" | "dark";
   toggleTheme: () => void;
   refreshContext: () => Promise<void>;
@@ -57,6 +59,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [activeUserId, setActiveUserIdState] = useState<string>("");
   const [activeStore, setActiveStore] = useState<ActiveStoreSummary | null>(null);
   const [aiStatus, setAiStatus] = useState<AIStatusSummary | null>(null);
+  const [weekStartDay, setWeekStartDay] = useState<WeekStartDay>(1);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -97,6 +100,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const h = await healthRes.json();
         if (h.activeStore) setActiveStore(h.activeStore);
         if (h.ai) setAiStatus(h.ai);
+        if (h.weekStartDay !== undefined) {
+          setWeekStartDay(parseWeekStartDay(h.weekStartDay, 1));
+        }
       }
     } catch {
       // Offline resilient: keep existing context state
@@ -151,6 +157,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setActiveUserId,
         activeStore,
         aiStatus,
+        weekStartDay,
         theme,
         toggleTheme,
         refreshContext,

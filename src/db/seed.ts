@@ -18,18 +18,10 @@ import {
   stores,
   users,
 } from "./schema";
+import { getWeekStartIso } from "@/lib/format";
+import { getWeekStartDaySetting } from "@/lib/settings/week-start";
 import { loadBundledStoreBySlug } from "@/lib/stores/loader";
 import { importStoreTemplate } from "@/lib/stores/importer";
-
-function getIsoMonday(offsetWeeks = 0): string {
-  const now = new Date();
-  const day = now.getUTCDay();
-  const diffToMonday = day === 0 ? -6 : 1 - day;
-  const monday = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + diffToMonday + offsetWeeks * 7)
-  );
-  return monday.toISOString().slice(0, 10);
-}
 
 function shouldSeedDemoData(): boolean {
   const val = process.env.SEED_DEMO_DATA;
@@ -311,7 +303,8 @@ export function seedDatabaseIfEmpty(db: BetterSQLite3Database<typeof schema>): v
     .run();
 
   // 5. Current Week Meal Plan (Tuscan Chicken + Mashed Potatoes + Fajitas)
-  const currentWeek = getIsoMonday(0);
+  const weekStartDay = getWeekStartDaySetting(db);
+  const currentWeek = getWeekStartIso(weekStartDay, 0);
   const currentPlanId = crypto.randomUUID();
   db.insert(mealPlans)
     .values({
@@ -354,7 +347,7 @@ export function seedDatabaseIfEmpty(db: BetterSQLite3Database<typeof schema>): v
     .run();
 
   // 6. Previous Week Meal Plan + Completed Grocery Trip for History Dashboard
-  const lastWeek = getIsoMonday(-1);
+  const lastWeek = getWeekStartIso(weekStartDay, -1);
   const lastPlanId = crypto.randomUUID();
   const lastWeekIso = `${lastWeek}T18:30:00.000Z`;
   db.insert(mealPlans)
