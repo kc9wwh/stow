@@ -553,4 +553,53 @@ Instructions:
     await page.getByTestId("week-start-day-select").selectOption("1");
     await expect(page.getByText("Meal plan week now starts on Monday")).toBeVisible();
   });
+
+  test("14. Whipp-style Budget Meal Planner generates, previews, and applies meals within target budget", async ({
+    page,
+  }) => {
+    await page.goto("/plan");
+    await page.getByTestId("open-budget-planner-btn").click();
+    await expect(
+      page.getByRole("dialog", { name: "Generate Within Budget" })
+    ).toBeVisible();
+
+    const budgetInput = page.getByTestId("budget-target-input");
+    await budgetInput.fill("30.00");
+
+    const mealCountInput = page
+      .getByTestId("budget-meal-count-stepper")
+      .getByRole("textbox");
+    await mealCountInput.fill("2");
+
+    const servingsInput = page
+      .getByTestId("budget-servings-stepper")
+      .getByRole("textbox");
+    await servingsInput.fill("2");
+
+    await page.getByTestId("generate-budget-plan-btn").click();
+    const preview = page.getByTestId("budget-plan-preview");
+    await expect(preview).toBeVisible();
+    await expect(preview).toContainText("within your $30.00 checkout spend budget");
+
+    const projectedText = await page
+      .getByTestId("budget-projected-checkout")
+      .textContent();
+    const projectedDollars = Number((projectedText ?? "").replace(/[^0-9.]/g, ""));
+    expect(projectedDollars).toBeGreaterThan(0);
+    expect(projectedDollars).toBeLessThanOrEqual(30);
+
+    await page.getByTestId("apply-budget-plan-btn").click();
+    await expect(
+      page.getByRole("dialog", { name: "Generate Within Budget" })
+    ).toBeHidden();
+
+    const targetBanner = page.getByTestId("plan-target-budget-banner");
+    await expect(targetBanner).toBeVisible();
+    await expect(targetBanner).toContainText("Target Budget $30.00");
+    await expect(targetBanner).toContainText("under budget");
+
+    // Clear target budget cleanly
+    await page.getByRole("button", { name: "Clear target budget" }).click();
+    await expect(targetBanner).toBeHidden();
+  });
 });
