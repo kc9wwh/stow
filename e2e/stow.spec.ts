@@ -491,7 +491,70 @@ Instructions:
     );
   });
 
-  test("13. Whipp-style Budget Meal Planner generates, previews, and applies meals within target budget", async ({
+  test("13. Configurable weekly meal plan start day (Sunday vs. Monday) across Settings, Plan, History, and Recipes", async ({
+    page,
+  }) => {
+    // 1. Default Monday start on /plan shows Mon first and preserves seeded Tue/Thu meals
+    await page.goto("/plan");
+    await page.getByRole("button", { name: /^Add Meal$/i }).click();
+    const daySelect = page.getByTestId("add-meal-day-select");
+    await expect(daySelect.locator("option").first()).toHaveText("Mon");
+    await page.getByRole("button", { name: "Cancel" }).click();
+
+    // 2. Switch Week Start Day to Sunday in Settings and verify persistence
+    await page.goto("/settings");
+    const weekStartSelect = page.getByTestId("week-start-day-select");
+    await expect(weekStartSelect).toHaveValue("1");
+    await weekStartSelect.selectOption("0");
+    await expect(page.getByText("Meal plan week now starts on Sunday")).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId("week-start-day-select")).toHaveValue("0");
+
+    // 3. /plan now opens on a Sunday-anchored week with Sun as day 0
+    await page.goto("/plan");
+    const weekTitleText = await page.getByTestId("plan-week-title").textContent();
+    expect(weekTitleText).toContain("Week of");
+
+    await page.getByRole("button", { name: /^Add Meal$/i }).click();
+    await expect(
+      page.getByTestId("add-meal-day-select").locator("option").first()
+    ).toHaveText("Sun");
+    await page.getByTestId("add-meal-day-select").selectOption("0");
+    await page.getByTestId("confirm-add-meal-btn").click();
+    await expect(page.getByTestId("confirm-add-meal-btn")).toBeHidden();
+    await expect(page.locator("span", { hasText: /^Sun$/i }).first()).toBeVisible();
+
+    // 4. /history preserves older Monday-anchored week labels (Tue, Thu) and translates Copy Week
+    await page.goto("/history");
+    const mondayPlanCard = page
+      .locator("section")
+      .filter({ hasText: "Smoky Paprika Chicken Fajitas" })
+      .first();
+    await expect(mondayPlanCard).toContainText(/Tue/i);
+    await expect(mondayPlanCard).toContainText(/Thu/i);
+
+    // Copy previous archived Monday-anchored 2-meal week (Wed & Fri entries) into Sunday-anchored week
+    const archivedCard = page
+      .locator("section")
+      .filter({ hasText: "2 meals" })
+      .filter({ hasText: "One-Pot Italian Sausage Rigatoni" })
+      .first();
+    await expect(archivedCard).toContainText(/Wed/i);
+    await expect(archivedCard).toContainText(/Fri/i);
+    await archivedCard.getByRole("button", { name: "Copy Week" }).click();
+    await expect(page).toHaveURL(/\/plan$/);
+
+    // Copied Wed & Fri entries keep their true calendar weekdays on the Sunday-anchored week
+    await expect(page.locator("span", { hasText: /^Wed$/i }).first()).toBeVisible();
+    await expect(page.locator("span", { hasText: /^Fri$/i }).first()).toBeVisible();
+
+    // 5. Restore default Monday start in Settings cleanly
+    await page.goto("/settings");
+    await page.getByTestId("week-start-day-select").selectOption("1");
+    await expect(page.getByText("Meal plan week now starts on Monday")).toBeVisible();
+  });
+
+  test("14. Whipp-style Budget Meal Planner generates, previews, and applies meals within target budget", async ({
     page,
   }) => {
     await page.goto("/plan");

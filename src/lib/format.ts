@@ -19,18 +19,73 @@ export function formatShortDate(isoOrDate: string | null | undefined): string {
   });
 }
 
-export function getMondayIso(offsetWeeks = 0, baseIso?: string): string {
+export type WeekStartDay = 0 | 1; // 0 = Sunday, 1 = Monday
+
+const ALL_DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+export function parseWeekStartDay(
+  value: unknown,
+  fallback: WeekStartDay = 1
+): WeekStartDay {
+  if (value === 0 || value === "0") return 0;
+  if (value === 1 || value === "1") return 1;
+  return fallback;
+}
+
+export function isValidIsoDate(value: string | null | undefined): value is string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T12:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return false;
+  return parsed.toISOString().slice(0, 10) === value;
+}
+
+export function getWeekStartIso(
+  weekStartDay: WeekStartDay = 1,
+  offsetWeeks = 0,
+  baseIso?: string
+): string {
   const base = baseIso ? new Date(`${baseIso}T12:00:00Z`) : new Date();
   const day = base.getUTCDay();
-  const diffToMonday = day === 0 ? -6 : 1 - day;
-  const monday = new Date(
+  const diff = -((day - weekStartDay + 7) % 7);
+  const start = new Date(
     Date.UTC(
       base.getUTCFullYear(),
       base.getUTCMonth(),
-      base.getUTCDate() + diffToMonday + offsetWeeks * 7
+      base.getUTCDate() + diff + offsetWeeks * 7
     )
   );
-  return monday.toISOString().slice(0, 10);
+  return start.toISOString().slice(0, 10);
+}
+
+export function getMondayIso(offsetWeeks = 0, baseIso?: string): string {
+  return getWeekStartIso(1, offsetWeeks, baseIso);
+}
+
+export function getOrderedDayNames(startDay: number = 1): string[] {
+  const normalized = ((Math.trunc(startDay) % 7) + 7) % 7;
+  return Array.from({ length: 7 }, (_, i) => ALL_DAY_NAMES[(normalized + i) % 7]);
+}
+
+export function getWeekdayFromIsoDate(isoDate: string): number {
+  const parsed = new Date(`${isoDate.slice(0, 10)}T12:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return 1;
+  return parsed.getUTCDay();
+}
+
+export function getOrderedDayNamesForWeekStartDate(weekStartDate: string): string[] {
+  return getOrderedDayNames(getWeekdayFromIsoDate(weekStartDate));
+}
+
+export function translateDayOfWeekOffset(
+  dayOffset: number,
+  sourceWeekStartDate: string,
+  targetWeekStartDate: string
+): number {
+  const clamped = Math.max(0, Math.min(6, Math.trunc(dayOffset)));
+  const srcStartDay = getWeekdayFromIsoDate(sourceWeekStartDate);
+  const dstStartDay = getWeekdayFromIsoDate(targetWeekStartDate);
+  const actualWeekday = (srcStartDay + clamped) % 7;
+  return (actualWeekday - dstStartDay + 7) % 7;
 }
 
 function readFileAsDataUrl(file: File): Promise<{ base64: string; mimeType: string }> {

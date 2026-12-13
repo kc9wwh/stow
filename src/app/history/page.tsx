@@ -4,7 +4,12 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Calendar, Copy, Plus, RotateCcw, Star, TrendingUp } from "lucide-react";
-import { formatCents, formatShortDate, getMondayIso } from "@/lib/format";
+import {
+  formatCents,
+  formatShortDate,
+  getOrderedDayNamesForWeekStartDate,
+  getWeekStartIso,
+} from "@/lib/format";
 import { parseDollarsToCents } from "@/lib/numeric-input";
 import { useApp } from "@/components/providers/AppProvider";
 import { NumericInput } from "@/components/ui/NumericInput";
@@ -18,6 +23,7 @@ interface HistoryPlan {
     id: string;
     recipeId: string;
     recipeTitle: string;
+    dayOfWeek: number;
     cookedAt: string | null;
   }>;
 }
@@ -48,7 +54,7 @@ type InsightSort = "rating" | "cooked" | "recent" | "cheapest";
 
 export default function HistoryPage() {
   const router = useRouter();
-  const { activeUser, notify } = useApp();
+  const { activeUser, weekStartDay, notify } = useApp();
   const [tab, setTab] = useState<HistoryTab>("plans");
   const [insightSort, setInsightSort] = useState<InsightSort>("rating");
 
@@ -78,12 +84,12 @@ export default function HistoryPage() {
   }, [loadHistory]);
 
   const handleCopyWeek = async (planId: string, onlyEntryId?: string) => {
-    const currentMonday = getMondayIso(0);
+    const currentWeekStart = getWeekStartIso(weekStartDay, 0);
     const res = await fetch(`/api/meal-plans/${planId}/copy`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        targetWeekStartDate: currentMonday,
+        targetWeekStartDate: currentWeekStart,
         onlyEntryId,
       }),
     });
@@ -200,31 +206,39 @@ export default function HistoryPage() {
                 </button>
               </div>
 
-              {plan.entries.length > 0 && (
-                <div className="divide-y divide-[var(--border-subtle)]">
-                  {plan.entries.map((e) => (
-                    <div
-                      key={e.id}
-                      className="flex items-center justify-between gap-2 py-2 text-sm"
-                    >
-                      <Link
-                        href={`/recipes/${e.recipeId}`}
-                        className="min-w-0 truncate font-medium hover:text-emerald-600"
+              {plan.entries.length > 0 && (() => {
+                const dayLabels = getOrderedDayNamesForWeekStartDate(plan.weekStartDate);
+                return (
+                  <div className="divide-y divide-[var(--border-subtle)]">
+                    {plan.entries.map((e) => (
+                      <div
+                        key={e.id}
+                        className="flex items-center justify-between gap-2 py-2 text-sm"
                       >
-                        {e.recipeTitle}
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyWeek(plan.id, e.id)}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300"
-                      >
-                        <RotateCcw className="h-3 w-3" />
-                        Re-run Meal
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="shrink-0 rounded-md bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[var(--text-secondary)]">
+                            {dayLabels[e.dayOfWeek] ?? "Day"}
+                          </span>
+                          <Link
+                            href={`/recipes/${e.recipeId}`}
+                            className="min-w-0 truncate font-medium hover:text-emerald-600"
+                          >
+                            {e.recipeTitle}
+                          </Link>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyWeek(plan.id, e.id)}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          Re-run Meal
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
             </section>
           ))}
         </div>

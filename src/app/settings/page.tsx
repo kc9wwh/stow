@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  CalendarDays,
   Download,
   KeyRound,
   Plus,
@@ -14,7 +15,7 @@ import {
   Upload,
   Users,
 } from "lucide-react";
-import { formatCents } from "@/lib/format";
+import { formatCents, parseWeekStartDay, type WeekStartDay } from "@/lib/format";
 import { normalizeUnit } from "@/lib/pricing/units";
 import { getCatalogPricePerLbCents } from "@/lib/receipts/pricing";
 import { useApp } from "@/components/providers/AppProvider";
@@ -50,7 +51,7 @@ interface BundledTemplate {
 }
 
 export default function SettingsPage() {
-  const { users, aiStatus, refreshContext, notify } = useApp();
+  const { users, aiStatus, weekStartDay, refreshContext, notify } = useApp();
 
   const [activeStore, setActiveStore] = useState<{
     id: string;
@@ -66,6 +67,7 @@ export default function SettingsPage() {
   const [geminiKey, setGeminiKey] = useState("");
   const [geminiModel, setGeminiModel] = useState("gemini-2.5-flash");
   const [aiMode, setAiMode] = useState<"gemini" | "mock">("gemini");
+  const [selectedWeekStart, setSelectedWeekStart] = useState<WeekStartDay>(weekStartDay);
 
   // Household member add form
   const [memberName, setMemberName] = useState("");
@@ -92,6 +94,10 @@ export default function SettingsPage() {
       setAiMode(aiStatus.isMock && aiStatus.keySource === "none" ? "mock" : aiStatus.providerId);
     }
   }, [loadStores, aiStatus]);
+
+  useEffect(() => {
+    setSelectedWeekStart(weekStartDay);
+  }, [weekStartDay]);
 
   const moveAisle = async (index: number, delta: -1 | 1) => {
     if (!activeStore) return;
@@ -260,6 +266,23 @@ export default function SettingsPage() {
     }
   };
 
+  const handleWeekStartChange = async (nextVal: string) => {
+    const nextDay = parseWeekStartDay(nextVal, 1);
+    setSelectedWeekStart(nextDay);
+    const res = await fetch("/api/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ weekStartDay: nextDay }),
+    });
+    if (res.ok) {
+      notify(`Meal plan week now starts on ${nextDay === 0 ? "Sunday" : "Monday"}`);
+      await refreshContext();
+    } else {
+      notify("Failed to update week start day", "error");
+      setSelectedWeekStart(weekStartDay);
+    }
+  };
+
   const filteredItems = items
     .filter((i) =>
       itemSearch.trim()
@@ -271,6 +294,44 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-5">
+      {/* Meal Plan Preferences */}
+      <section
+        id="meal-plan"
+        className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-sm space-y-3"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-base font-bold">
+              <CalendarDays className="h-5 w-5 text-emerald-600" />
+              Meal Plan Schedule
+            </div>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Choose which day begins your weekly meal plan and shopping cycle.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--bg-subtle)] px-3.5 py-2.5">
+          <label
+            htmlFor="week-start-day-select"
+            className="text-sm font-semibold"
+          >
+            Meal Plan Week Starts On
+          </label>
+          <select
+            id="week-start-day-select"
+            data-testid="week-start-day-select"
+            aria-label="Meal Plan Week Starts On"
+            value={String(selectedWeekStart)}
+            onChange={(e) => handleWeekStartChange(e.target.value)}
+            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm font-semibold"
+          >
+            <option value="1">Monday</option>
+            <option value="0">Sunday</option>
+          </select>
+        </div>
+      </section>
+
       {/* Store Architecture Section */}
       <section
         id="store"

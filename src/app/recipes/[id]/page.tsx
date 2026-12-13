@@ -13,7 +13,7 @@ import {
   Tag,
   ThumbsUp,
 } from "lucide-react";
-import { formatCents, getMondayIso } from "@/lib/format";
+import { formatCents } from "@/lib/format";
 import { parseNumericDraft } from "@/lib/numeric-input";
 import type { MealPlanPricingResult } from "@/lib/pricing/types";
 import { scaleRecipeIngredients } from "@/lib/recipes/scaling";
@@ -219,8 +219,7 @@ function RecipeDetailContent() {
 
   const handleAddToCurrentWeek = async () => {
     if (!data || !targetServingsParsed.valid || targetServingsParsed.value === null) return;
-    const week = getMondayIso(0);
-    const planRes = await fetch(`/api/meal-plans?week=${week}`, { cache: "no-store" });
+    const planRes = await fetch("/api/meal-plans", { cache: "no-store" });
     const planJson = await planRes.json();
     const servingsOverride =
       targetServingsParsed.value !== data.recipe.servings

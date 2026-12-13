@@ -3,24 +3,23 @@ import { asc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { mealPlanEntries, mealPlans, recipes } from "@/db/schema";
+import {
+  getOrderedDayNamesForWeekStartDate,
+  getWeekStartIso,
+  isValidIsoDate,
+} from "@/lib/format";
+import { getWeekStartDaySetting } from "@/lib/settings/week-start";
 import { calculatePlanPricingFromDb } from "@/lib/shopping/sync";
 import { getActiveStore } from "@/lib/stores/active";
-
-function getIsoMonday(dateStr?: string | null): string {
-  const base = dateStr ? new Date(`${dateStr}T12:00:00Z`) : new Date();
-  const day = base.getUTCDay();
-  const diffToMonday = day === 0 ? -6 : 1 - day;
-  const monday = new Date(
-    Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate() + diffToMonday)
-  );
-  return monday.toISOString().slice(0, 10);
-}
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const weekParam = url.searchParams.get("week");
-  const weekStartDate = getIsoMonday(weekParam);
   const db = getDb();
+  const weekStartDay = getWeekStartDaySetting(db);
+  const weekStartDate = isValidIsoDate(weekParam)
+    ? weekParam
+    : getWeekStartIso(weekStartDay, 0);
   const store = getActiveStore(db);
   const now = new Date().toISOString();
 
@@ -57,9 +56,12 @@ export async function GET(req: Request) {
     .all();
 
   const pricing = calculatePlanPricingFromDb(db, plan.id, store.id);
+  const dayLabels = getOrderedDayNamesForWeekStartDate(plan.weekStartDate);
 
   return NextResponse.json({
     plan,
+    weekStartDay,
+    dayLabels,
     store: {
       id: store.id,
       slug: store.slug,
