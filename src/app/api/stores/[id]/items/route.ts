@@ -7,9 +7,9 @@ import {
   aisles,
   canonicalIngredients,
   recipeIngredients,
-  shoppingListItems,
   storeItems,
 } from "@/db/schema";
+import { propagateStoreItemUpdateToActiveListsTx } from "@/lib/shopping/manual-pricing";
 import { STORE_UNITS } from "@/lib/stores/schema";
 
 const CreateStoreItemSchema = z.object({
@@ -109,39 +109,18 @@ export async function POST(
         }
       }
 
-      // Also update any unpriced shopping list items matching this name
-      const unpricedShop = tx
-        .select()
-        .from(shoppingListItems)
-        .where(
-          and(
-            eq(shoppingListItems.isUnpriced, 1),
-            eq(shoppingListItems.isDismissed, 0)
-          )
-        )
-        .all();
-
-      for (const sItem of unpricedShop) {
-        if (
-          sItem.canonicalIngredientId === canonical.id ||
-          sItem.displayName.trim().toLowerCase() === displayName.toLowerCase() ||
-          sItem.displayName.trim().toLowerCase() === normCanonical
-        ) {
-          tx.update(shoppingListItems)
-            .set({
-              canonicalIngredientId: canonical.id,
-              storeItemId,
-              aisleId: aisle.id,
-              packageLabel: body.packageLabel,
-              unitPriceCents: body.priceCents,
-              lineTotalCents: sItem.packagesToBuy * body.priceCents,
-              isUnpriced: 0,
-              updatedAt: now,
-            })
-            .where(eq(shoppingListItems.id, sItem.id))
-            .run();
-        }
-      }
+      // Also update any unpriced shopping list items matching this name and recompute list totals
+      propagateStoreItemUpdateToActiveListsTx(tx, {
+        storeId,
+        storeItemId,
+        canonicalIngredientId: canonical.id,
+        displayName,
+        canonicalName: normCanonical,
+        priceCents: body.priceCents,
+        aisleId: aisle.id,
+        packageLabel: body.packageLabel,
+        now,
+      });
 
       return tx
         .select()

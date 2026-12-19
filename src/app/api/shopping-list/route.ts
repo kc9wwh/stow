@@ -5,9 +5,11 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import {
   aisles,
+  canonicalIngredients,
   shoppingListItems,
   storeItems,
 } from "@/db/schema";
+import { resolveManualItemPricing } from "@/lib/shopping/manual-pricing";
 import {
   getOrCreateActiveShoppingList,
   recomputeShoppingListTotal,
@@ -49,6 +51,52 @@ export async function GET() {
 
   const aisleMap = new Map(storeAisles.map((a) => [a.id, a]));
 
+  const catalogRows = db
+    .select({
+      item: storeItems,
+      canonical: canonicalIngredients,
+    })
+    .from(storeItems)
+    .innerJoin(
+      canonicalIngredients,
+      eq(storeItems.canonicalIngredientId, canonicalIngredients.id)
+    )
+    .where(eq(storeItems.storeId, store.id))
+    .all()
+    .sort((a, b) => {
+      if (a.item.isPreferred !== b.item.isPreferred) {
+        return b.item.isPreferred - a.item.isPreferred;
+      }
+      return a.canonical.displayName.localeCompare(b.canonical.displayName);
+    });
+
+  const catalogItems = catalogRows.map(({ item, canonical }) => {
+    const aisle = aisleMap.get(item.aisleId);
+    const parseArray = (raw: string): string[] => {
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed)
+          ? parsed.filter((x): x is string => typeof x === "string")
+          : [];
+      } catch {
+        return [];
+      }
+    };
+    return {
+      storeItemId: item.id,
+      canonicalIngredientId: item.canonicalIngredientId,
+      displayName: canonical.displayName,
+      canonicalName: canonical.canonicalName,
+      productName: item.productName,
+      packageLabel: item.packageLabel,
+      priceCents: item.priceCents,
+      aisleId: item.aisleId,
+      aisleName: aisle?.name ?? "Other",
+      aliases: parseArray(canonical.aliasesJson),
+      receiptAliases: parseArray(item.receiptAliasesJson),
+    };
+  });
+
   const items = db
     .select()
     .from(shoppingListItems)
@@ -85,6 +133,7 @@ export async function GET() {
       location: store.location,
     },
     aisles: storeAisles,
+    catalogItems,
     items,
     serverTimestamp: new Date().toISOString(),
   });
@@ -118,22 +167,14 @@ export async function POST(req: Request) {
     const activeList = getOrCreateActiveShoppingList(db, store.id);
     const now = new Date().toISOString();
 
-    let resolvedStoreItem = body.storeItemId
-      ? db.select().from(storeItems).where(eq(storeItems.id, body.storeItemId)).get()
-      : null;
-
-    if (!resolvedStoreItem && body.canonicalIngredientId) {
-      resolvedStoreItem = db
-        .select()
-        .from(storeItems)
-        .where(
-          and(
-            eq(storeItems.storeId, store.id),
-            eq(storeItems.canonicalIngredientId, body.canonicalIngredientId)
-          )
-        )
-        .get();
-    }
+    const resolved = resolveManualItemPricing(db, store.id, {
+      displayName: body.displayName,
+      canonicalIngredientId: body.canonicalIngredientId ?? null,
+      storeItemId: body.storeItemId ?? null,
+      explicitAisleId: body.aisleId || null,
+      packageLabel: body.packageLabel,
+      unitPriceCents: body.unitPriceCents,
+    });
 
     const existingItems = db
       .select()
@@ -141,13 +182,14 @@ export async function POST(req: Request) {
       .where(eq(shoppingListItems.shoppingListId, activeList.id))
       .all();
 
+    const matchesItem = (i: typeof shoppingListItems.$inferSelect) =>
+      (resolved.storeItemId && i.storeItemId === resolved.storeItemId) ||
+      (resolved.canonicalIngredientId &&
+        i.canonicalIngredientId === resolved.canonicalIngredientId) ||
+      i.displayName.toLowerCase() === body.displayName.toLowerCase();
+
     const duplicate = existingItems.find(
-      (i) =>
-        i.isDismissed === 0 &&
-        i.isChecked === 0 &&
-        ((body.canonicalIngredientId &&
-          i.canonicalIngredientId === body.canonicalIngredientId) ||
-          i.displayName.toLowerCase() === body.displayName.toLowerCase())
+      (i) => i.isDismissed === 0 && i.isChecked === 0 && matchesItem(i)
     );
 
     if (duplicate) {
@@ -156,17 +198,12 @@ export async function POST(req: Request) {
 
     // Clear any dismissed tombstone matching the item being manually re-added
     const dismissedMatches = existingItems.filter(
-      (i) =>
-        i.isDismissed === 1 &&
-        ((body.canonicalIngredientId &&
-          i.canonicalIngredientId === body.canonicalIngredientId) ||
-          i.displayName.toLowerCase() === body.displayName.toLowerCase())
+      (i) => i.isDismissed === 1 && matchesItem(i)
     );
     for (const tombstone of dismissedMatches) {
       db.delete(shoppingListItems).where(eq(shoppingListItems.id, tombstone.id)).run();
     }
 
-    const unitPriceCents = resolvedStoreItem?.priceCents ?? body.unitPriceCents;
     const packagesToBuy = body.packagesToBuy;
     const itemId = crypto.randomUUID();
 
@@ -174,19 +211,19 @@ export async function POST(req: Request) {
       .values({
         id: itemId,
         shoppingListId: activeList.id,
-        canonicalIngredientId: body.canonicalIngredientId ?? null,
-        storeItemId: resolvedStoreItem?.id ?? body.storeItemId ?? null,
-        aisleId: resolvedStoreItem?.aisleId ?? body.aisleId ?? null,
+        canonicalIngredientId: resolved.canonicalIngredientId,
+        storeItemId: resolved.storeItemId,
+        aisleId: resolved.aisleId,
         displayName: body.displayName,
         requiredQtySummary:
           body.requiredQtySummary ||
           (body.source === "pantry_low" ? "Restock (Running Low)" : "Manual item"),
         packagesToBuy,
-        packageLabel: resolvedStoreItem?.packageLabel ?? body.packageLabel,
-        unitPriceCents,
-        lineTotalCents: packagesToBuy * unitPriceCents,
+        packageLabel: resolved.packageLabel,
+        unitPriceCents: resolved.unitPriceCents,
+        lineTotalCents: packagesToBuy * resolved.unitPriceCents,
         source: body.source,
-        isUnpriced: 0,
+        isUnpriced: resolved.isUnpriced,
         isChecked: 0,
         updatedAt: now,
       })
@@ -202,6 +239,7 @@ export async function POST(req: Request) {
           .where(eq(shoppingListItems.id, itemId))
           .get(),
         estimatedCheckoutCents: total,
+        matchedVia: resolved.matchedVia,
       },
       { status: 201 }
     );
